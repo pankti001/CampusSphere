@@ -25,7 +25,6 @@ public final class StudentE2eMigrationRunner {
     static final String DATABASE = "campus_sphere_student_e2e";
     static final String URL = "jdbc:postgresql://127.0.0.1:5432/" + DATABASE;
     private static final Path ACTIVE = Path.of("src/main/resources/db/migration");
-    private static final Path PROPOSALS = Path.of("proposed-migrations");
     private static final String ROLE = "postgres";
     private static final List<Migration> MIGRATIONS = List.of(
         new Migration("V1__create_identity_schema.sql", 57123013, "47cedbb8c28deedccfb73c7fd340cee53ae1fcd7543f9adff16343acf44e1c04"),
@@ -197,7 +196,7 @@ public final class StudentE2eMigrationRunner {
         byte[][] snapshot = new byte[MIGRATIONS.size()][];
         for (int i = 0; i < snapshot.length; i++) {
             var migration = MIGRATIONS.get(i);
-            snapshot[i] = Files.readAllBytes((i < 8 ? ACTIVE : PROPOSALS).resolve(migration.file()));
+            snapshot[i] = Files.readAllBytes(ACTIVE.resolve(migration.file()));
             String actual = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(snapshot[i]));
             require(migration.sha256().equals(actual), "Source digest mismatch for " + migration.file());
         }

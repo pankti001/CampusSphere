@@ -16,16 +16,22 @@ CampusSphere is a multi-college academic management project. The Android client 
 | Departments, Programs, Academic Years, Semesters, Divisions and Subjects | Implemented |
 | Faculty management, department placement and subject assignment | Implemented |
 | Student affiliation, admission review and enrollment | Implemented and verified against PostgreSQL |
-| Attendance | In progress |
-| Study materials | In progress |
-| Announcements, timetable, assignments, class chat, AI study planner | Planned |
+| Attendance | Implemented |
+| Study materials, syllabus and question papers | Implemented |
+| Announcements, timetable and assignments | Implemented |
+| Class groups, study groups and student chat | Implemented |
+| Skill Exchange | Implemented |
+| AI Study Planner (plans, goals, exams, reminders and a study assistant) | Implemented |
+| AI Personal Tutor (free local model through Ollama) | Implemented |
+| Forgot password | Planned |
 
 ## Build and demo
 
 - Open the repository root in Android Studio. The debug variant uses the application ID `com.campussphere.app.debug` and reaches a locally running backend at `http://10.0.2.2:8080/` from an Android emulator.
 - On Windows, run `.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest` from the repository root.
 - In `backend/`, use the Maven wrapper and Java 21. Review [local backend setup](backend/docs/local-development.md) before running the backend or database-backed tests. Supply the database and JWT settings through the environment.
-- The active Flyway directory contains V1–V8. The V9–V13 SQL in `backend/proposed-migrations/` was rehearsed and rolled out separately. Follow the [rollout record](STUDENT-MANAGEMENT-LIVE-ROLLOUT.md) before preparing a fresh database for those modules. V14–V16 (college-scoped Faculty requests, attendance and study materials) are proposals that have not been applied to a database yet.
+- All database migrations, V1–V30, are in `backend/src/main/resources/db/migration`. On a new computer, create an empty PostgreSQL database named `campus_sphere_dev` (or set `app.flyway.expected-database`) and start the backend with Flyway enabled: an empty database is built in full. An existing database never gets new migrations automatically; they are applied only after approval (`app.flyway.allow-v4-development=true`). Each migration keeps the comment it was written with, unchanged, so the databases already built still match it.
+- The AI Study Planner assistant and the AI Personal Tutor use a free AI model on the same computer: install [Ollama](https://ollama.com) and run `ollama pull qwen3.5:4b`. Without it, the planner works with its fixed rules and the tutor shows that it isn't available.
 - See the [demonstration guide](CAMPUSSPHERE-FINAL-DEMONSTRATION-GUIDE.md) for the Pixel 6 walkthrough. Its one-click demo uses labeled synthetic responses. The separate Student Management verification used the real backend and PostgreSQL with synthetic accounts in an isolated database.
 
 Generated builds, local credentials, database dumps and signing keys are excluded from this submission.

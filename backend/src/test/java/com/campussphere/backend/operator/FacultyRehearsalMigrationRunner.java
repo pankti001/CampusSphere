@@ -171,7 +171,7 @@ public final class FacultyRehearsalMigrationRunner {
         List<String> names = StudentE2eMigrationRunner.reviewedMigrationNames();
         List<Source> sources = new ArrayList<>(names.size() + 1);
         for (int i = 0; i < names.size(); i++) sources.add(new Source(names.get(i), bytes[i]));
-        byte[] v14 = Files.readAllBytes(Path.of("proposed-migrations", V14));
+        byte[] v14 = Files.readAllBytes(Path.of("src/main/resources/db/migration", V14));
         String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(v14));
         require(V14_SHA256.equals(digest), "V14 source hash differs from reviewed SQL");
         sources.add(new Source(V14, v14));

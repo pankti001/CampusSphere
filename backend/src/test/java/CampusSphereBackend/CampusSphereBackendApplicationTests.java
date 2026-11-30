@@ -50,7 +50,16 @@ class CampusSphereBackendApplicationTests {
                 "SELECT current_setting('server_version_num')::integer", Integer.class);
         assertNotNull(serverVersion);
         assertEquals(19, serverVersion / 10000);
-        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7"), jdbc.queryForList(
+        // Every migration file in the Flyway folder is applied, in version order, and nothing else.
+        List<String> files;
+        try (var paths = java.nio.file.Files.list(java.nio.file.Path.of("src/main/resources/db/migration"))) {
+            files = paths.map(p -> p.getFileName().toString()).filter(n -> n.matches("V\\d+__.+\\.sql"))
+                    .map(n -> Integer.parseInt(n.substring(1, n.indexOf("__")))).sorted().map(String::valueOf).toList();
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+        assertTrue(files.size() >= 30, "all migrations are in the Flyway folder");
+        assertEquals(files, jdbc.queryForList(
                 "SELECT version FROM public.flyway_schema_history WHERE success ORDER BY installed_rank",
                 String.class));
 

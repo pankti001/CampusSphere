@@ -48,7 +48,13 @@ class Phase9RehearsalRunnerTest {
 
     @Test void verifiesActualMigrationSourcesAndRejectsChangedV8() throws Exception {
         try (Stream<Path> paths = Files.list(Path.of("src/main/resources/db/migration"))) {
-            var files = paths.sorted().toList();
+            var all = paths.toList();
+            // V1-V8 are among all the migrations now in the Flyway folder; each must still match its recorded checksum.
+            var files = new java.util.ArrayList<Path>();
+            for (int v = 1; v <= 8; v++) {
+                String prefix = "V" + v + "__";
+                files.add(all.stream().filter(p -> p.getFileName().toString().startsWith(prefix)).findFirst().orElseThrow());
+            }
             assertEquals(8, files.size());
             for (int i = 0; i < files.size(); i++) verifySource(i + 1, Files.readAllBytes(files.get(i)));
             var altered = Files.readAllBytes(files.getLast());
