@@ -32,6 +32,7 @@ class CollegeAdminHttpTest {
     @MockitoBean CollegeAccounts accounts;
     @MockitoBean JwtService jwt;
     @MockitoBean CustomUserDetailsService users;
+    @MockitoBean com.campussphere.backend.security.SignInCutoff signInCutoff;
 
     @Test void onlyCollegeAdminsReachTheseEndpoints() throws Exception {
         http.perform(get("/api/college/overview")).andExpect(status().isUnauthorized());

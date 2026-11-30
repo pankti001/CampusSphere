@@ -46,6 +46,7 @@ class FacultyManagementHttpTest {
     @MockitoBean FacultyAccessService access;
     @MockitoBean JwtService jwt;
     @MockitoBean CustomUserDetailsService users;
+    @MockitoBean com.campussphere.backend.security.SignInCutoff signInCutoff;
 
     @Test void enforcesSeparateRolesBeforeController() throws Exception {
         mvc.perform(get(BASE)).andExpect(status().isUnauthorized());

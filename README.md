@@ -23,7 +23,7 @@ CampusSphere is a multi-college academic management project. The Android client 
 | Skill Exchange | Implemented |
 | AI Study Planner (plans, goals, exams, reminders and a study assistant) | Implemented |
 | AI Personal Tutor (free local model through Ollama) | Implemented |
-| Forgot password | Planned |
+| Forgot password (6-digit code by email) | Implemented |
 
 ## Build and demo
 
@@ -32,6 +32,7 @@ CampusSphere is a multi-college academic management project. The Android client 
 - In `backend/`, use the Maven wrapper and Java 21. Review [local backend setup](backend/docs/local-development.md) before running the backend or database-backed tests. Supply the database and JWT settings through the environment.
 - All database migrations, V1–V30, are in `backend/src/main/resources/db/migration`. On a new computer, create an empty PostgreSQL database named `campus_sphere_dev` (or set `app.flyway.expected-database`) and start the backend with Flyway enabled: an empty database is built in full. An existing database never gets new migrations automatically; they are applied only after approval (`app.flyway.allow-v4-development=true`). Each migration keeps the comment it was written with, unchanged, so the databases already built still match it.
 - The AI Study Planner assistant and the AI Personal Tutor use a free AI model on the same computer: install [Ollama](https://ollama.com) and run `ollama pull qwen3.5:4b`. Without it, the planner works with its fixed rules and the tutor shows that it isn't available.
+- Forgot password emails a 6-digit code. Set `app.mail.host`, `app.mail.port` (465), `app.mail.username` and `app.mail.password` (for Gmail, an app password) to send real emails, or only `app.mail.outbox-dir` during development to save each email as a `.eml` file instead.
 - See the [demonstration guide](CAMPUSSPHERE-FINAL-DEMONSTRATION-GUIDE.md) for the Pixel 6 walkthrough. Its one-click demo uses labeled synthetic responses. The separate Student Management verification used the real backend and PostgreSQL with synthetic accounts in an isolated database.
 
 Generated builds, local credentials, database dumps and signing keys are excluded from this submission.

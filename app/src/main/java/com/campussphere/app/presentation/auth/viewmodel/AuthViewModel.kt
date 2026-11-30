@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 import java.security.GeneralSecurityException
 
-enum class AuthRoute { RESTORING, ONBOARDING, LOGIN, REGISTER, ACCEPT_INVITATION, ACCOUNT, RETRY_SESSION, CLEAR_SESSION }
+enum class AuthRoute { RESTORING, ONBOARDING, LOGIN, REGISTER, ACCEPT_INVITATION, FORGOT_PASSWORD, ACCOUNT, RETRY_SESSION, CLEAR_SESSION }
 
 /** What a background account check on resume should do. */
 internal sealed interface SilentRefresh {
@@ -40,7 +40,11 @@ data class AuthUiState(
     val account: AuthorizedAccount? = null,
     val error: AuthError? = null,
     val registrationComplete: Boolean = false,
-    val invitationAccepted: Boolean = false
+    val invitationAccepted: Boolean = false,
+    /** Email to fill in on the sign-in screen, for example after a password reset. */
+    val loginEmail: String = "",
+    /** A one-off message from the server to show on the sign-in screen. */
+    val notice: String? = null
 )
 
 class AuthViewModel(
@@ -59,6 +63,14 @@ class AuthViewModel(
     fun showLogin() = goTo(AuthRoute.LOGIN)
     fun showRegister() = goTo(AuthRoute.REGISTER)
     fun showInvitationAcceptance() = goTo(AuthRoute.ACCEPT_INVITATION)
+    fun showForgotPassword() = goTo(AuthRoute.FORGOT_PASSWORD)
+
+    /** The reset flow finished: back to sign-in with the email filled in and the server's message shown. */
+    fun passwordChanged(email: String, message: String) {
+        val state = _uiState.value
+        if (state.route != AuthRoute.FORGOT_PASSWORD || state.isLoading) return
+        _uiState.value = AuthUiState(route = AuthRoute.LOGIN, loginEmail = email, notice = message)
+    }
 
     fun acceptInvitation(input: CollegeAdminInvitationAcceptance) {
         if (_uiState.value.route != AuthRoute.ACCEPT_INVITATION) return
@@ -69,7 +81,7 @@ class AuthViewModel(
     }
 
     fun clearNotice() {
-        _uiState.value = _uiState.value.copy(error = null, registrationComplete = false, invitationAccepted = false)
+        _uiState.value = _uiState.value.copy(error = null, registrationComplete = false, invitationAccepted = false, notice = null)
     }
 
     fun register(request: RegisterRequest) {
@@ -200,7 +212,8 @@ class AuthViewModel(
 
     private fun goTo(route: AuthRoute) {
         val state = _uiState.value
-        if (!state.isLoading && state.route in setOf(AuthRoute.ONBOARDING, AuthRoute.LOGIN, AuthRoute.REGISTER, AuthRoute.ACCEPT_INVITATION)) {
+        if (!state.isLoading && state.route in setOf(AuthRoute.ONBOARDING, AuthRoute.LOGIN, AuthRoute.REGISTER, AuthRoute.ACCEPT_INVITATION,
+                AuthRoute.FORGOT_PASSWORD)) {
             _uiState.value = AuthUiState(route = route)
         }
     }

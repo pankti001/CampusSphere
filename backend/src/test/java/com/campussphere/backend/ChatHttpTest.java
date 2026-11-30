@@ -34,6 +34,7 @@ class ChatHttpTest {
     @MockitoBean StudentChats chats;
     @MockitoBean JwtService jwt;
     @MockitoBean CustomUserDetailsService users;
+    @MockitoBean com.campussphere.backend.security.SignInCutoff signInCutoff;
 
     @Test void facultyAdminsAndPlatformCannotReachAnyChat() throws Exception {
         http.perform(get("/api/student/chats")).andExpect(status().isUnauthorized());

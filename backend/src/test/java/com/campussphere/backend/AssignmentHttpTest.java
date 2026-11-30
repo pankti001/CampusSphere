@@ -46,6 +46,7 @@ class AssignmentHttpTest {
     @MockitoBean AssignmentNotices notices;
     @MockitoBean JwtService jwt;
     @MockitoBean CustomUserDetailsService users;
+    @MockitoBean com.campussphere.backend.security.SignInCutoff signInCutoff;
 
     @Test void eachRoleIsLimitedToItsOwnArea() throws Exception {
         http.perform(get("/api/student/homework")).andExpect(status().isUnauthorized());

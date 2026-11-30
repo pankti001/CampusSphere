@@ -24,6 +24,7 @@ class ProgramHttpTest {
     @MockitoBean ProgramService programs;
     @MockitoBean JwtService jwt;
     @MockitoBean CustomUserDetailsService users;
+    @MockitoBean com.campussphere.backend.security.SignInCutoff signInCutoff;
 
     @Test void nestedRoutesRequireCollegeAdmin() throws Exception {
         mvc.perform(get(BASE)).andExpect(status().isUnauthorized());

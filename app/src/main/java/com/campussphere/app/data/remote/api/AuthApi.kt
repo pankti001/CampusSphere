@@ -7,7 +7,10 @@ import com.campussphere.app.data.remote.dto.DepartmentInput
 import com.campussphere.app.data.remote.dto.FacultyRequestDto
 import com.campussphere.app.data.remote.dto.LoginRequest
 import com.campussphere.app.data.remote.dto.LoginResponse
+import com.campussphere.app.data.remote.dto.PasswordResetCodeRequest
+import com.campussphere.app.data.remote.dto.PasswordResetRequest
 import com.campussphere.app.data.remote.dto.RegisterRequest
+import com.campussphere.app.data.remote.dto.ServerMessage
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
@@ -23,6 +26,12 @@ interface AuthApi {
 
     @POST("api/auth/login")
     suspend fun login(@Body request: LoginRequest): Response<LoginResponse>
+
+    @POST("api/auth/password/forgot")
+    suspend fun requestPasswordReset(@Body request: PasswordResetCodeRequest): Response<ServerMessage>
+
+    @POST("api/auth/password/reset")
+    suspend fun resetPassword(@Body request: PasswordResetRequest): Response<ServerMessage>
 
     @GET("api/auth/status")
     suspend fun status(@Header("Authorization") authorization: String): Response<AccountStatusDto>

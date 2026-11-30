@@ -41,6 +41,8 @@ public enum ApiError {
     STUDY_PLAN_USED(HttpStatus.CONFLICT, "This suggestion was already used, discarded or has expired. Make a new one."),
     STUDY_ACTION_USED(HttpStatus.CONFLICT, "This was already confirmed, cancelled or has expired. Ask again to get a new one."),
     STUDY_ASSISTANT_BUSY(HttpStatus.TOO_MANY_REQUESTS, "You've sent a lot of messages. Wait a little and try again."),
+    RESET_CODE_INVALID(HttpStatus.BAD_REQUEST, "That code is wrong or has expired. Ask for a new code."),
+    RESET_PASSWORD_INVALID(HttpStatus.BAD_REQUEST, "Use 8 to 72 characters for your new password."),
     TUTOR_NOT_FOUND(HttpStatus.NOT_FOUND, "That chat or note isn't available."),
     TUTOR_INVALID(HttpStatus.BAD_REQUEST, "Check your question and try again."),
     TUTOR_STALE(HttpStatus.CONFLICT, "This changed since you opened it. Refresh and try again."),

@@ -73,12 +73,15 @@ import com.campussphere.app.data.remote.api.RetrofitClient
 import com.campussphere.app.data.remote.dto.LoginRequest
 import com.campussphere.app.data.remote.dto.RegisterRequest
 import com.campussphere.app.data.repository.AuthRepository
+import com.campussphere.app.presentation.auth.ForgotPasswordScreen
 import com.campussphere.app.presentation.auth.LoginScreen
 import com.campussphere.app.presentation.auth.RegisterScreen
 import com.campussphere.app.presentation.auth.SessionScreen
 import com.campussphere.app.presentation.auth.viewmodel.AuthRoute
 import com.campussphere.app.presentation.auth.viewmodel.AuthViewModel
 import com.campussphere.app.presentation.auth.viewmodel.AuthViewModelFactory
+import com.campussphere.app.presentation.auth.viewmodel.PasswordResetViewModel
+import com.campussphere.app.presentation.auth.viewmodel.ResetStep
 import com.campussphere.app.presentation.onboarding.OnboardingScreen
 import com.campussphere.app.presentation.splash.SplashScreen
 import com.campussphere.app.ui.theme.CampusSphereTheme
@@ -154,16 +157,31 @@ class MainActivity : ComponentActivity() {
                 }
                 val auth: AuthViewModel = viewModel(factory = factory)
                 val state by auth.uiState.collectAsStateWithLifecycle()
+                val passwordReset: PasswordResetViewModel = viewModel(factory = factory)
+                val resetState by passwordReset.state.collectAsStateWithLifecycle()
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { auth.refreshIfSignedIn() }
 
                 BackHandler(state.route == AuthRoute.REGISTER || state.route == AuthRoute.ACCEPT_INVITATION) {
                     if (!state.isLoading) auth.showLogin()
                 }
-                LaunchedEffect(state.route, state.registrationComplete, state.invitationAccepted, state.error) {
+                // Back from the code step returns to the email step; from the email step, to sign in.
+                BackHandler(state.route == AuthRoute.FORGOT_PASSWORD) {
+                    if (!resetState.isLoading) {
+                        if (resetState.step == ResetStep.CODE) passwordReset.useDifferentEmail()
+                        else { passwordReset.close(); auth.showLogin() }
+                    }
+                }
+                LaunchedEffect(resetState.done) {
+                    val done = resetState.done ?: return@LaunchedEffect
+                    auth.passwordChanged(done.email, done.message)
+                    passwordReset.close()
+                }
+                LaunchedEffect(state.route, state.registrationComplete, state.invitationAccepted, state.error, state.notice) {
                     val canToast = state.route == AuthRoute.LOGIN || state.route == AuthRoute.REGISTER
                     val message = when {
                         state.registrationComplete -> "Registration successful"
                         state.invitationAccepted -> "Invitation accepted. Sign in with your invited email."
+                        state.notice != null && state.route == AuthRoute.LOGIN -> state.notice
                         canToast -> state.error?.message
                         else -> null
                     }
@@ -176,7 +194,8 @@ class MainActivity : ComponentActivity() {
                 var application by rememberSaveable { mutableStateOf(false) }
                 // Dark bar icons over the light welcome, sign-in and register screens; otherwise they follow the theme.
                 com.campussphere.app.ui.theme.SystemBarIcons(dark = !androidx.compose.foundation.isSystemInDarkTheme() ||
-                    (!application && state.route in setOf(AuthRoute.ONBOARDING, AuthRoute.LOGIN, AuthRoute.REGISTER)))
+                    (!application && state.route in setOf(AuthRoute.ONBOARDING, AuthRoute.LOGIN, AuthRoute.REGISTER,
+                        AuthRoute.FORGOT_PASSWORD)))
                 if (state.route == AuthRoute.LOGIN && application) {
                     com.campussphere.app.presentation.auth.CollegeApplicationScreen(registrationApi) { application = false }
                     return@CampusSphereTheme
@@ -194,9 +213,24 @@ class MainActivity : ComponentActivity() {
                         },
                         onRegister = auth::showRegister,
                         onRegisterCollege = { application = true }, onAcceptInvitation = auth::showInvitationAcceptance,
-                        onForgotPassword = {
-                            Toast.makeText(this, "Forgot password coming soon", Toast.LENGTH_SHORT).show()
-                        }
+                        onForgotPassword = { email ->
+                            passwordReset.open(email)
+                            auth.showForgotPassword()
+                        },
+                        initialEmail = state.loginEmail
+                    ) }
+                    AuthRoute.FORGOT_PASSWORD -> com.campussphere.app.ui.theme.LightBrandScreen { ForgotPasswordScreen(
+                        state = resetState,
+                        resendSecondsLeft = passwordReset::resendSecondsLeft,
+                        onEmailChange = passwordReset::updateEmail,
+                        onSendCode = passwordReset::sendCode,
+                        onCodeChange = passwordReset::updateCode,
+                        onNewPasswordChange = passwordReset::updateNewPassword,
+                        onConfirmPasswordChange = passwordReset::updateConfirmPassword,
+                        onChangePassword = passwordReset::changePassword,
+                        onResendCode = passwordReset::resendCode,
+                        onUseDifferentEmail = passwordReset::useDifferentEmail,
+                        onBackToSignIn = { passwordReset.close(); auth.showLogin() }
                     ) }
                     AuthRoute.REGISTER -> com.campussphere.app.ui.theme.LightBrandScreen { RegisterScreen(
                         isLoading = state.isLoading,

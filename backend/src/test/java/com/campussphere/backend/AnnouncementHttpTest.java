@@ -33,6 +33,7 @@ class AnnouncementHttpTest {
     @MockitoBean Announcements announcements;
     @MockitoBean JwtService jwt;
     @MockitoBean CustomUserDetailsService users;
+    @MockitoBean com.campussphere.backend.security.SignInCutoff signInCutoff;
 
     private static final String BODY = """
             {"title":"Exam timetable","body":"Read it","category":"EXAMINATION","priority":"HIGH",

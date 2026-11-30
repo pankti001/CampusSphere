@@ -27,6 +27,7 @@ class AcademicPeriodHttpTest {
     @MockitoBean AcademicPeriodService service;
     @MockitoBean JwtService jwt;
     @MockitoBean CustomUserDetailsService users;
+    @MockitoBean com.campussphere.backend.security.SignInCutoff signInCutoff;
 
     @Test void bothEndpointsDenyAnonymousAndAllOtherRoles() throws Exception {
         for (String route : List.of(YEARS, SEMESTERS)) {

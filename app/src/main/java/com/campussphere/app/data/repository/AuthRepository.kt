@@ -3,7 +3,10 @@ package com.campussphere.app.data.repository
 import com.campussphere.app.data.remote.api.AuthApi
 import com.campussphere.app.data.remote.dto.LoginRequest
 import com.campussphere.app.data.remote.dto.CollegeAdminInvitationAcceptance
+import com.campussphere.app.data.remote.dto.PasswordResetCodeRequest
+import com.campussphere.app.data.remote.dto.PasswordResetRequest
 import com.campussphere.app.data.remote.dto.RegisterRequest
+import com.campussphere.app.data.remote.dto.ServerMessage
 import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
 import kotlinx.coroutines.CancellationException
@@ -38,6 +41,19 @@ class AuthRepository(private val authApi: AuthApi) {
         val response = authApi.acceptCollegeInvitation(input)
         if (!response.isSuccessful) response.requireBody()
     }
+
+    /** Asks the server to email a reset code. Returns the server's message, which is the same whether or not the account exists. */
+    suspend fun requestPasswordReset(email: String): Result<String> = request {
+        authApi.requestPasswordReset(PasswordResetCodeRequest(email)).requireBody().requireMessage()
+    }
+
+    /** Sets a new password with the emailed code. Returns the server's message. */
+    suspend fun resetPassword(email: String, code: String, newPassword: String): Result<String> = request {
+        authApi.resetPassword(PasswordResetRequest(email, code, newPassword)).requireBody().requireMessage()
+    }
+
+    private fun ServerMessage.requireMessage(): String =
+        message?.takeIf { it.isNotBlank() } ?: throw AuthFailure(AuthError.INVALID_RESPONSE)
 
     suspend fun reapply(token: String): Result<Unit> = request {
         authApi.reapply("Bearer $token").requireBody()
@@ -86,6 +102,8 @@ class AuthRepository(private val authApi: AuthApi) {
                 "ACCOUNT_ALREADY_EXISTS" -> AuthError.ACCOUNT_ALREADY_EXISTS
                 "FACULTY_COLLEGE_UNAVAILABLE" -> AuthError.FACULTY_COLLEGE_UNAVAILABLE
                 "FACULTY_REQUEST_CONFLICT" -> AuthError.FACULTY_REQUEST_CONFLICT
+                "RESET_CODE_INVALID" -> AuthError.RESET_CODE_INVALID
+                "RESET_PASSWORD_INVALID" -> AuthError.RESET_PASSWORD_INVALID
                 else -> AuthError.REQUEST_FAILED
             }
         }
@@ -122,6 +140,9 @@ enum class AuthError(val message: String) {
     ACCOUNT_ALREADY_EXISTS("An account already uses that email or phone."),
     FACULTY_COLLEGE_UNAVAILABLE("Enter an active college's registration code."),
     FACULTY_REQUEST_CONFLICT("Your Faculty request has changed. Refresh your account status."),
+    // Same wording as the server sends for these codes.
+    RESET_CODE_INVALID("That code is wrong or has expired. Ask for a new code."),
+    RESET_PASSWORD_INVALID("Use 8 to 72 characters for your new password."),
     NETWORK("Could not reach CampusSphere. Check your connection and try again."),
     INVALID_RESPONSE("CampusSphere returned an unexpected response."),
     REQUEST_FAILED("The request could not be completed. Try again."),

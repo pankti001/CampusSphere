@@ -38,6 +38,7 @@ class AcademicResourceHttpTest {
     @MockitoBean AcademicResources resources;
     @MockitoBean JwtService jwt;
     @MockitoBean CustomUserDetailsService users;
+    @MockitoBean com.campussphere.backend.security.SignInCutoff signInCutoff;
 
     @Test void eachRoleIsLimitedToItsOwnArea() throws Exception {
         http.perform(get("/api/student/resources/papers")).andExpect(status().isUnauthorized());

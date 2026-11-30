@@ -28,6 +28,7 @@ class AcademicOfferingHttpTest {
     @MockitoBean AcademicOfferingService service;
     @MockitoBean JwtService jwt;
     @MockitoBean CustomUserDetailsService users;
+    @MockitoBean com.campussphere.backend.security.SignInCutoff signInCutoff;
 
     @Test void requiresCollegeAdminForBothRouteFamilies() throws Exception {
         for (String path : List.of(DIVISIONS, SUBJECTS)) {

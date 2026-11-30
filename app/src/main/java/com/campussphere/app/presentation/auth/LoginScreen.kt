@@ -30,11 +30,13 @@ fun LoginScreen(
     isLoading: Boolean,
     onLogin: (String, String, Boolean) -> Unit,
     onRegister: () -> Unit,
-    onForgotPassword: () -> Unit,
-    onRegisterCollege: () -> Unit = {}, onAcceptInvitation: () -> Unit = {}
+    /** Gets the email typed so far, so the reset screen can start with it. */
+    onForgotPassword: (String) -> Unit,
+    onRegisterCollege: () -> Unit = {}, onAcceptInvitation: () -> Unit = {},
+    initialEmail: String = ""
 ) {
 
-    var email by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf(initialEmail) }
     var password by remember { mutableStateOf("") }
     var rememberMe by remember { mutableStateOf(false) }
     var passwordVisible by remember { mutableStateOf(false) }
@@ -131,7 +133,7 @@ fun LoginScreen(
             }
 
             TextButton(
-                onClick = onForgotPassword,
+                onClick = { onForgotPassword(email.trim()) },
                 enabled = !isLoading
             ) {
                 Text("Forgot password?")

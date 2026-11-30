@@ -142,6 +142,10 @@ class AuthRepositoryTest {
         override suspend fun register(request: RegisterRequest): Response<String> = error("Unexpected registration")
         override suspend fun login(request: LoginRequest): Response<LoginResponse> = error("Unexpected login")
         override suspend fun reapply(authorization: String): Response<FacultyRequestDto> = error("Unexpected reapplication")
+        override suspend fun requestPasswordReset(request: com.campussphere.app.data.remote.dto.PasswordResetCodeRequest):
+            Response<com.campussphere.app.data.remote.dto.ServerMessage> = error("Unexpected reset code request")
+        override suspend fun resetPassword(request: com.campussphere.app.data.remote.dto.PasswordResetRequest):
+            Response<com.campussphere.app.data.remote.dto.ServerMessage> = error("Unexpected password reset")
     }
 
     private companion object {

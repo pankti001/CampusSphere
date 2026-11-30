@@ -37,6 +37,7 @@ class PlatformOverviewHttpTest {
     @MockitoBean com.campussphere.backend.service.CollegeRegistrationService registrations;
     @MockitoBean JwtService jwt;
     @MockitoBean CustomUserDetailsService users;
+    @MockitoBean com.campussphere.backend.security.SignInCutoff signInCutoff;
 
     @Test
     void collegeCodeValidationUsesTheSameAsciiAlphabetAsAndroid() throws Exception {

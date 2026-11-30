@@ -34,6 +34,7 @@ class TimetableHttpTest {
     @MockitoBean Timetables timetables;
     @MockitoBean JwtService jwt;
     @MockitoBean CustomUserDetailsService users;
+    @MockitoBean com.campussphere.backend.security.SignInCutoff signInCutoff;
 
     private static final String LESSON = """
             {"kind":"lesson","day":1,"start":"09:00","end":"10:00","assignmentId":5,"classroomId":8,"collegeId":99}""";

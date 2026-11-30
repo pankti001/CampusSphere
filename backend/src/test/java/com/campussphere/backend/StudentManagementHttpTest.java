@@ -45,6 +45,7 @@ class StudentManagementHttpTest {
     @MockitoBean StudentAffiliationService affiliation;
     @MockitoBean JwtService jwt;
     @MockitoBean CustomUserDetailsService users;
+    @MockitoBean com.campussphere.backend.security.SignInCutoff signInCutoff;
 
     @Test void protectsDirectoryEnrollmentApprovalAndStudentDashboardByRole() throws Exception {
         for (String route : List.of(BASE, MINE, MY_REQUEST, QUEUE)) {

@@ -35,6 +35,7 @@ class SkillHttpTest {
     @MockitoBean com.campussphere.backend.service.SkillFaculty faculty;
     @MockitoBean JwtService jwt;
     @MockitoBean CustomUserDetailsService users;
+    @MockitoBean com.campussphere.backend.security.SignInCutoff signInCutoff;
 
     @Test void onlyStudentsReachSkillExchange() throws Exception {
         http.perform(get("/api/student/skills/offers")).andExpect(status().isUnauthorized());

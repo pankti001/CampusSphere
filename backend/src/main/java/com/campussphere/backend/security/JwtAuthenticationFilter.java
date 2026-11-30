@@ -24,13 +24,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final CustomUserDetailsService accounts;
     private final AccountAccessPolicy accessPolicy;
     private final ApiSecurityErrors errors;
+    private final SignInCutoff cutoff;
 
     public JwtAuthenticationFilter(JwtService jwtService, CustomUserDetailsService accounts,
-                                   AccountAccessPolicy accessPolicy, ApiSecurityErrors errors) {
+                                   AccountAccessPolicy accessPolicy, ApiSecurityErrors errors, SignInCutoff cutoff) {
         this.jwtService = jwtService;
         this.accounts = accounts;
         this.accessPolicy = accessPolicy;
         this.errors = errors;
+        this.cutoff = cutoff;
     }
 
     @Override
@@ -46,7 +48,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     return;
                 }
                 var user = accounts.loadAccount(userId);
-                if (!Boolean.TRUE.equals(user.getIsActive()) || !user.getEmail().equals(claims.getSubject())) {
+                if (!Boolean.TRUE.equals(user.getIsActive()) || !user.getEmail().equals(claims.getSubject())
+                        || cutoff.endedByPasswordReset(userId, claims.getIssuedAt())) {
                     reject(response, ApiError.INVALID_AUTHENTICATION);
                     return;
                 }

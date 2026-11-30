@@ -38,6 +38,7 @@ class StudyMaterialHttpTest {
     @MockitoBean StudyMaterials materials;
     @MockitoBean JwtService jwt;
     @MockitoBean CustomUserDetailsService users;
+    @MockitoBean com.campussphere.backend.security.SignInCutoff signInCutoff;
 
     @Test void eachRoleIsLimitedToItsOwnMaterialArea() throws Exception {
         http.perform(get("/api/student/materials")).andExpect(status().isUnauthorized());

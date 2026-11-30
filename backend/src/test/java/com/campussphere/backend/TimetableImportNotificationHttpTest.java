@@ -37,6 +37,7 @@ class TimetableImportNotificationHttpTest {
     @MockitoBean FacultyNotifications notifications;
     @MockitoBean JwtService jwt;
     @MockitoBean CustomUserDetailsService users;
+    @MockitoBean com.campussphere.backend.security.SignInCutoff signInCutoff;
 
     private static final MockMultipartFile FILE = new MockMultipartFile("file", "week.xlsx",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", new byte[]{'P', 'K', 3, 4});

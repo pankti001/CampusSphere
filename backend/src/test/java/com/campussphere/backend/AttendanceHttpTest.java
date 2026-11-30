@@ -32,6 +32,7 @@ class AttendanceHttpTest {
     @MockitoBean AttendanceReports reports;
     @MockitoBean JwtService jwt;
     @MockitoBean CustomUserDetailsService users;
+    @MockitoBean com.campussphere.backend.security.SignInCutoff signInCutoff;
 
     @Test void rolesCannotReadOrWriteAnotherAttendanceArea() throws Exception {
         http.perform(get("/api/faculty/attendance/assignments")).andExpect(status().isUnauthorized());

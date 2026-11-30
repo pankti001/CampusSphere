@@ -52,7 +52,8 @@ public class SecurityConfig {
                         // request that already passed the rules below on its first dispatch.
                         .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/college-registration-requests", "/api/auth/register", "/api/auth/login",
-                                "/api/auth/college-admin-invitations/accept").permitAll()
+                                "/api/auth/college-admin-invitations/accept", "/api/auth/password/forgot",
+                                "/api/auth/password/reset").permitAll()
                         // Spring's error page: without this an unexpected server error (500) reached the app as
                         // 401, which the app treats as an expired session and signs the user out.
                         .requestMatchers("/error").permitAll()
