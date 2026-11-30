@@ -36,8 +36,9 @@ fun materialSize(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
-fun materialTime(iso: String): String = runCatching {
-    OffsetDateTime.parse(iso).format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.UK))
+/** A server timestamp in the phone's own time zone (the server sends UTC), e.g. "27 Nov 2026, 11:16". */
+fun materialTime(iso: String, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String = runCatching {
+    OffsetDateTime.parse(iso).atZoneSameInstant(zone).format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.UK))
 }.getOrDefault(iso)
 
 private fun materialTone(status: String) = when (status) {

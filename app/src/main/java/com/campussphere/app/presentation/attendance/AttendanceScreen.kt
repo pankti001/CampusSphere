@@ -336,7 +336,7 @@ private fun SummaryTiles(title: String, summary: AttendanceSummary) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionHeader(title, action = { PercentChip(summary) })
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatTile("Attendance", summary.percentage?.let { "${it.toPlainString()}%" } ?: "–", Modifier.weight(1f), large = true)
+            StatTile("Attendance", summary.percentage?.let { "${it.stripTrailingZeros().toPlainString()}%" } ?: "–", Modifier.weight(1f), large = true)
             StatTile("Attended", "${summary.attended} of ${summary.eligible}", Modifier.weight(1f), large = true)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -367,7 +367,7 @@ private fun SummaryRow(title: String, summary: AttendanceSummary, icon: ImageVec
 private fun PercentChip(summary: AttendanceSummary) {
     val percentage = summary.percentage
     if (percentage == null) StatusChip("No sessions")
-    else StatusChip("${percentage.toPlainString()}%", severityTone(summary.severity))
+    else StatusChip("${percentage.stripTrailingZeros().toPlainString()}%", severityTone(summary.severity))
 }
 
 @Composable
@@ -377,7 +377,7 @@ private fun AlertRow(alert: AttendanceAlert, showStudent: Boolean) {
         subtitle = listOfNotNull(if (showStudent) alert.severity.label() else null, if (resolved) "Resolved" else "Active")
             .joinToString(" · "),
         icon = CampusIcons.Warning,
-        chip = { StatusChip("${alert.percentage.toPlainString()}%", if (resolved) Tone.Neutral else severityTone(alert.severity)) })
+        chip = { StatusChip("${alert.percentage.stripTrailingZeros().toPlainString()}%", if (resolved) Tone.Neutral else severityTone(alert.severity)) })
 }
 
 @Composable

@@ -156,7 +156,7 @@ internal fun AcademicCatalogScreen(state: DepartmentState, model: AcademicCatalo
                         CatalogRow(entry, resourceIcon(resource), enabled = !state.busy,
                             onClick = { if (selectItem == null) model.edit(entry) else selectItem(entry) }) {
                             itemAction?.let { open ->
-                                FilledTonalButton(onClick = { open(entry) }, enabled = !state.busy, shape = MaterialTheme.shapes.small) {
+                                Button(onClick = { open(entry) }, enabled = !state.busy, shape = MaterialTheme.shapes.small) {
                                     Text(actionLabel)
                                     Spacer(Modifier.width(4.dp))
                                     Icon(CampusIcons.ChevronRight, null, Modifier.size(18.dp))
