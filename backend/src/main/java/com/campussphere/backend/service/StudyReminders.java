@@ -19,10 +19,12 @@ import org.springframework.scheduling.annotation.Scheduled;
 class StudyReminders {
     private static final Logger log = LoggerFactory.getLogger(StudyReminders.class);
     private final StudyNotices notices;
-    private boolean warned;
+    private final StudyAssistant assistant;
+    private boolean warned, assistantWarned;
 
-    StudyReminders(StudyNotices notices) {
+    StudyReminders(StudyNotices notices, StudyAssistant assistant) {
         this.notices = notices;
+        this.assistant = assistant;
     }
 
     @Scheduled(initialDelay = 90_000, fixedDelay = 300_000)
@@ -33,6 +35,13 @@ class StudyReminders {
         } catch (BadSqlGrammarException missingTables) {
             if (!warned) log.info("Study planner reminders are waiting for the study planner tables (V27 and V28)");
             warned = true;
+        }
+        try {
+            int removed = assistant.purge();
+            if (removed > 0) log.info("Removed {} study assistant message(s) and action(s) older than 30 days", removed);
+        } catch (BadSqlGrammarException missingTables) {
+            if (!assistantWarned) log.info("Study assistant clean-up is waiting for the assistant tables (V29)");
+            assistantWarned = true;
         }
     }
 }

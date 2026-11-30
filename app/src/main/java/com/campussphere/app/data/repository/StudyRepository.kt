@@ -24,6 +24,8 @@ fun studyErrorMessage(status: Int, code: String?): String = when (code) {
     "STUDY_STATE_CONFLICT" -> "This can't be done in its current state. Refresh and try again."
     "STUDY_PLAN_CHANGED" -> "Your plan changed since this suggestion was made. Make a new suggestion."
     "STUDY_PLAN_USED" -> "This suggestion was already used, discarded or has expired. Make a new one."
+    "STUDY_ACTION_USED" -> "This was already confirmed, cancelled or has expired. Ask again to get a new one."
+    "STUDY_ASSISTANT_BUSY" -> "You've sent a lot of messages. Wait a little and try again."
     else -> when (status) {
         401 -> "Your session expired. Sign in again."
         403 -> "You do not have permission for this."
@@ -103,6 +105,18 @@ class StudyRepository(private val api: StudyApi) {
     suspend fun notices(auth: String) = call { api.notices(auth) }
     suspend fun readNotice(auth: String, id: Long) { call { api.readNotice(auth, id) } }
     suspend fun readAllNotices(auth: String) { call { api.readAllNotices(auth) } }
+
+    // ---- Phase 3: study assistant ----
+
+    suspend fun assistant(auth: String) = call { api.assistant(auth) }
+
+    /** Sends only the trimmed text; returns the new messages (the student's and the reply). */
+    suspend fun assistantSend(auth: String, text: String) = call { api.assistantSend(auth, StudyAssistantText(text.trim())) }
+
+    /** The only way a proposed change is made: the student confirmed its card. */
+    suspend fun assistantConfirm(auth: String, token: String) = call { api.assistantConfirm(auth, token) }
+    suspend fun assistantCancel(auth: String, token: String) = call { api.assistantCancel(auth, token) }
+    suspend fun assistantClear(auth: String) { call { api.assistantClear(auth) } }
 
     private suspend fun <T> call(block: suspend () -> Response<T>): T {
         val response = try {

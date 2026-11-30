@@ -137,6 +137,32 @@ data class StudyExamInput(val subjectId: Long, val title: String, val date: Stri
 data class StudyNotice(val id: Long, val kind: String, val title: String, val body: String, val sessionId: Long?,
                        val examId: Long?, val goalId: Long?, val createdAt: String, val read: Boolean)
 
+// ---- Phase 3: the study assistant chat ----
+
+/**
+ * A change the assistant proposes. Nothing happens until the student confirms it. status is PENDING, CONFIRMED,
+ * CANCELLED, FAILED or EXPIRED; [summary] has several lines, the first being the card title. expiresAt is ISO with offset.
+ */
+data class StudyActionCard(val token: String, val type: String, val status: String, val expiresAt: String?,
+                           val summary: String, val result: String?, val sessionId: Long?)
+
+/** A ready answer: [label] is shown on the button, [text] is sent as the student's next message. */
+data class StudyChoice(val label: String, val text: String)
+
+/**
+ * One message of the assistant chat. role is STUDENT or ASSISTANT; kind is TEXT, ACTION, PLAN, CHOICE, RESULT or ERROR.
+ * understoodBy is RULES, LOCAL (the local AI model) or null. createdAt is ISO with offset.
+ */
+data class StudyAssistantMessage(val id: Long, val role: String, val kind: String, val text: String?, val createdAt: String?,
+                                 val action: StudyActionCard?, val planId: Long?, val choices: List<StudyChoice>?,
+                                 val understoodBy: String?)
+
+data class StudyAssistantConversation(val messages: List<StudyAssistantMessage>?, val suggestions: List<String>?,
+                                      val localModel: Boolean)
+
+/** The only field a new message carries (1–500 characters). */
+data class StudyAssistantText(val text: String)
+
 interface StudyApi {
     @GET("api/student/study/profile")
     suspend fun profile(@Header("Authorization") auth: String): Response<StudyProfile>
@@ -256,4 +282,25 @@ interface StudyApi {
 
     @POST("api/student/study/notifications/read-all")
     suspend fun readAllNotices(@Header("Authorization") auth: String): Response<Unit>
+
+    // ---- Phase 3: study assistant ----
+
+    @GET("api/student/study/assistant")
+    suspend fun assistant(@Header("Authorization") auth: String): Response<StudyAssistantConversation>
+
+    /** Returns only the new messages: the student's and the reply. */
+    @POST("api/student/study/assistant/messages")
+    suspend fun assistantSend(@Header("Authorization") auth: String,
+                              @Body body: StudyAssistantText): Response<List<StudyAssistantMessage>>
+
+    @POST("api/student/study/assistant/actions/{token}/confirm")
+    suspend fun assistantConfirm(@Header("Authorization") auth: String,
+                                 @Path("token") token: String): Response<List<StudyAssistantMessage>>
+
+    @POST("api/student/study/assistant/actions/{token}/cancel")
+    suspend fun assistantCancel(@Header("Authorization") auth: String,
+                                @Path("token") token: String): Response<List<StudyAssistantMessage>>
+
+    @DELETE("api/student/study/assistant")
+    suspend fun assistantClear(@Header("Authorization") auth: String): Response<Unit>
 }

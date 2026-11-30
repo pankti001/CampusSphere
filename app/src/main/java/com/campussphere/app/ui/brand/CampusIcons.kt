@@ -59,4 +59,8 @@ object CampusIcons {
     val Info by lazy { icon("Info", CIRCLE_9, "M12 11v5", "M12 8h.01") }
     val Warning by lazy { icon("Warning", "M12 3l10 18H2z", "M12 10v4", "M12 17h.01") }
     val Filter by lazy { icon("Filter", "M4 5h16l-6 8v6l-4-2v-4z") }
+    /** Two sparkles: the study assistant. */
+    val Assistant by lazy { icon("Assistant", "M11 3L12.8 7.7L17.5 9.5L12.8 11.3L11 16L9.2 11.3L4.5 9.5L9.2 7.7z",
+        "M18 14L18.8 16.2L21 17L18.8 17.8L18 20L17.2 17.8L15 17L17.2 16.2z") }
+    val Send by lazy { icon("Send", "M4 12L20 4L14 20L11 13z", "M11 13L20 4") }
 }

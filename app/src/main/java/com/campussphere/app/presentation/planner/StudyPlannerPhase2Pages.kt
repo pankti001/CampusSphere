@@ -108,6 +108,7 @@ internal fun LazyListScope.homePage(vm: StudyPlannerViewModel, today: LocalDate)
             Shortcut("Exams", CampusIcons.Homework, 0) { vm.openExams() },
             Shortcut("Progress", CampusIcons.Chart, 0) { vm.openProgress() },
             Shortcut("Study preferences", CampusIcons.Settings, 0) { vm.openPreferences() },
+            Shortcut("Study assistant", CampusIcons.Assistant, 0) { vm.openAssistant() },
         ))
     }
     item(key = "home-today-head") {

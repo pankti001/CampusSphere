@@ -19,7 +19,8 @@ import java.time.LocalDate
 /**
  * The student's study planner. First visit runs a four-step setup; after that the planner home leads to the daily and
  * weekly plan, session details, the add/edit form, progress and study preferences (phase 1), and to suggested plans,
- * subjects and topics, goals, the student's own exam dates and notices (phase 2, pages in StudyPlannerPhase2Pages.kt).
+ * subjects and topics, goals, the student's own exam dates and notices (phase 2, pages in StudyPlannerPhase2Pages.kt),
+ * and the study assistant chat (phase 3, StudyAssistantPage.kt).
  */
 @Composable
 fun StudyPlannerScreen(repo: StudyRepository, auth: () -> String, lost: (Int) -> Unit, exit: () -> Unit) {
@@ -43,7 +44,10 @@ fun StudyPlannerScreen(repo: StudyRepository, auth: () -> String, lost: (Int) ->
     val previewWaiting = page == PlannerPage.PLAN_PREVIEW && plan != null && plan.status == "PENDING" &&
         vm.planStale == null && plan.items.isNotEmpty()
 
-    CampusPage(
+    // The assistant is a chat: its own layout keeps the list scrolled to the newest message (StudyAssistantPage.kt).
+    if (page == PlannerPage.ASSISTANT) StudyAssistantPage(vm.assistant, onBack = back, backEnabled = !vm.busy,
+        openPlan = { vm.openPlanById(it) })
+    else CampusPage(
         title = when (page) {
             PlannerPage.SETUP -> "Set up study planner"
             PlannerPage.HOME -> "Study planner"
@@ -64,6 +68,7 @@ fun StudyPlannerScreen(repo: StudyRepository, auth: () -> String, lost: (Int) ->
             PlannerPage.EXAMS -> "Exams"
             PlannerPage.EXAM_FORM -> if (vm.editingExam == null) "Add exam date" else "Edit exam date"
             PlannerPage.NOTICES -> "Notices"
+            PlannerPage.ASSISTANT -> "Study assistant"
         },
         subtitle = when (page) {
             PlannerPage.SETUP -> if (enrolled) "Step ${vm.setupStep + 1} of 4" else null
@@ -94,6 +99,7 @@ fun StudyPlannerScreen(repo: StudyRepository, auth: () -> String, lost: (Int) ->
         actions = {
             when (page) {
                 PlannerPage.HOME -> if (vm.profile != null) {
+                    AssistantButton(vm)
                     val unread = vm.home?.unreadNotices ?: 0
                     IconButton({ vm.openNotices() }, enabled = !vm.busy) {
                         BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) } }) {
@@ -101,6 +107,7 @@ fun StudyPlannerScreen(repo: StudyRepository, auth: () -> String, lost: (Int) ->
                         }
                     }
                 }
+                PlannerPage.PLAN -> AssistantButton(vm)
                 PlannerPage.NOTICES -> if (vm.notices.orEmpty().any { !it.read }) {
                     TextButton({ vm.readAllNotices() }, enabled = !vm.busy) { Text("Mark all read") }
                 }
@@ -130,6 +137,7 @@ fun StudyPlannerScreen(repo: StudyRepository, auth: () -> String, lost: (Int) ->
             PlannerPage.EXAMS -> examsPage(vm, dialogs)
             PlannerPage.EXAM_FORM -> examFormPage(vm, dialogs)
             PlannerPage.NOTICES -> noticesPage(vm)
+            PlannerPage.ASSISTANT -> {}
         }
     }
 
@@ -154,6 +162,12 @@ fun StudyPlannerScreen(repo: StudyRepository, auth: () -> String, lost: (Int) ->
         vm.check?.warnings?.takeIf { it.isNotEmpty() }?.joinToString("\n") ?: "That time is outside your study hours or after your semester ends.",
         "Keep it",
         { vm.saveSession(keep = true) }, { vm.askKeep = false })
+}
+
+/** The small study assistant shortcut in the top bar of the planner home and My plan. */
+@Composable
+private fun AssistantButton(vm: StudyPlannerViewModel) {
+    IconButton({ vm.openAssistant() }, enabled = !vm.busy) { Icon(CampusIcons.Assistant, "Study assistant") }
 }
 
 // ---- Setup ----

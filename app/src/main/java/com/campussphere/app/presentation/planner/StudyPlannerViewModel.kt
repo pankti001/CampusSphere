@@ -262,6 +262,7 @@ data class SessionForm(
 enum class PlannerPage {
     SETUP, HOME, PLAN, DETAIL, FORM, PROGRESS, PREFERENCES,
     PLAN_PREVIEW, SUBJECTS, SUBJECT, GOALS, GOAL_FORM, EXAMS, EXAM_FORM, NOTICES,
+    ASSISTANT,
 }
 
 /**
@@ -334,6 +335,16 @@ class StudyPlannerViewModel(
 
     var notices by mutableStateOf<List<StudyNotice>?>(null); private set
 
+    // ---- Phase 3: study assistant (its state lives in StudyAssistant.kt) ----
+
+    val assistant = StudyAssistantState(repo, auth, viewModelScope, lost,
+        setupRequired = { viewModelScope.launch { quietly { repo.profile(auth()).also { profile = it; startSetup(it) } } } },
+        // A confirmed card may have changed a session, goal or exam: refresh whatever the student has looked at.
+        plannerChanged = { refreshLater { reloadViews(); if (goals != null) goals = repo.goals(auth()) } })
+
+    /** A plan opened by id (from the assistant) while it loads. */
+    private var wantedPlan: Long? = null
+
     val subjects: List<StudySubject> get() = profile?.academic?.subjects.orEmpty()
     val setupDone: Boolean get() = profile?.preferences?.setupCompleted == true && profile?.academic?.enrolled == true
 
@@ -386,6 +397,7 @@ class StudyPlannerViewModel(
         page == PlannerPage.DETAIL -> refreshSelected()
         page == PlannerPage.HOME -> loadHome()
         page == PlannerPage.PLAN_PREVIEW -> reloadPlan()
+        page == PlannerPage.ASSISTANT -> assistant.load()
         page == PlannerPage.SUBJECTS -> loadSubjects()
         page == PlannerPage.SUBJECT -> loadSubject()
         page == PlannerPage.GOALS -> loadGoals()
@@ -664,10 +676,13 @@ class StudyPlannerViewModel(
     }
 
     fun reloadPlan() {
-        val id = plan?.id ?: return
+        val id = plan?.id ?: wantedPlan ?: return
         fetch {
             val fresh = repo.plan(auth(), id)
-            if (plan?.id == id) {
+            if (plan == null && wantedPlan == id) {
+                planAsk = StudyPlanRequest(fresh.kind, fresh.examId)
+                showPlan(fresh)
+            } else if (plan?.id == id) {
                 val keep = ticked
                 plan = fresh
                 val numbers = fresh.items.map { it.itemNo }.toSet()
@@ -885,6 +900,24 @@ class StudyPlannerViewModel(
 
     fun makeRevisionPlan(e: StudyExam) {
         if (canPlanRevision(e)) makePlan("REVISION", examId = e.id)
+    }
+
+    // ---- Study assistant ----
+
+    fun openAssistant() {
+        error = null; notice = null
+        go(PlannerPage.ASSISTANT)
+        assistant.open()
+    }
+
+    /** "Open suggested plan" on an assistant message: the usual preview, where the student accepts or discards it. */
+    fun openPlanById(id: Long) {
+        error = null; notice = null
+        if (plan?.id != id) { plan = null; ticked = emptySet() }
+        planStale = null
+        wantedPlan = id
+        go(PlannerPage.PLAN_PREVIEW)
+        reloadPlan()
     }
 
     // ---- Notices ----
