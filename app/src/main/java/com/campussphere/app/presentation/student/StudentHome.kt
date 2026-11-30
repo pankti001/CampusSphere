@@ -62,7 +62,7 @@ fun upcomingActivities(today: TimetableDay?, homework: StudentHomeworkSummary?, 
         val start = runCatching { LocalTime.parse(slot.start) }.getOrNull() ?: return@forEach
         if (start.isAfter(now.toLocalTime())) list += Activity("Lesson",
             listOfNotNull(slot.subjectCode, slot.subject).joinToString(" · ").ifEmpty { slot.label ?: "Lesson" },
-            "Today ${slot.start}–${slot.end}" + (slot.classroomCode?.let { " · room $it" } ?: ""),
+            "Today ${slot.start.take(5)}–${slot.end.take(5)}" + (slot.classroomCode?.let { " · room $it" } ?: ""),
             "${today?.date}T${slot.start}")
     }
     homework?.upcoming.orEmpty().forEach {
@@ -144,7 +144,7 @@ class StudentHomeViewModel(
 }
 
 /** Where a dashboard button leads. */
-enum class StudentArea { TIMETABLE, ATTENDANCE, MATERIALS, ANNOUNCEMENTS, CHATS, SKILLS, RESOURCES, HOMEWORK }
+enum class StudentArea { TIMETABLE, ATTENDANCE, MATERIALS, ANNOUNCEMENTS, CHATS, SKILLS, RESOURCES, HOMEWORK, PLANNER }
 
 /** Badge numbers for the shortcut grid, worked out from what has loaded (0 when unknown). */
 internal data class StudentBadges(val assignments: Long, val chats: Long, val skills: Long, val notices: Long)
@@ -202,7 +202,7 @@ fun StudentHomeScreen(vmFactory: () -> StudentHomeViewModel, open: (StudentArea,
                     day.schedule.slots.isEmpty() -> Muted("No classes today.")
                     else -> day.schedule.slots.forEach { slot ->
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("${slot.start}–${slot.end}", Modifier.width(96.dp), style = MaterialTheme.typography.labelLarge,
+                            Text("${slot.start.take(5)}–${slot.end.take(5)}", Modifier.width(96.dp), style = MaterialTheme.typography.labelLarge,
                                 color = if (slot.kind == "LESSON") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
                             Text(if (slot.kind == "LESSON") listOfNotNull(slot.subject, slot.classroomCode?.let { "room $it" }).joinToString(" · ")
                                 else slot.label ?: "Break", style = MaterialTheme.typography.bodyMedium,
@@ -234,6 +234,7 @@ fun StudentHomeScreen(vmFactory: () -> StudentHomeViewModel, open: (StudentArea,
             Column(Modifier.appear(4), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader("Everything")
                 ShortcutGrid(listOf(
+                    Shortcut("Study planner", CampusIcons.Clock, 0) { open(StudentArea.PLANNER, null) },
                     Shortcut("Timetable", CampusIcons.Calendar, 0) { open(StudentArea.TIMETABLE, null) },
                     Shortcut("Attendance", CampusIcons.Checklist, 0) { open(StudentArea.ATTENDANCE, null) },
                     Shortcut("Assignments", CampusIcons.Homework, badges.assignments) { open(StudentArea.HOMEWORK, null) },

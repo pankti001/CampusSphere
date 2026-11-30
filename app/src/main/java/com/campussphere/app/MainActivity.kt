@@ -128,6 +128,8 @@ class MainActivity : ComponentActivity() {
         val collegeAdmin = com.campussphere.app.data.repository.CollegeAdminRepository(RetrofitClient.createService(com.campussphere.app.data.remote.api.CollegeAdminApi::class.java))
         val attendanceRepository = AttendanceRepository(RetrofitClient.createService(AttendanceApi::class.java))
         val platformRepository = PlatformRepository(RetrofitClient.createService(PlatformApi::class.java))
+        val study = com.campussphere.app.data.repository.StudyRepository(
+            RetrofitClient.createService(com.campussphere.app.data.remote.api.StudyApi::class.java))
         val registrationApi = RetrofitClient.createService(com.campussphere.app.data.remote.api.CollegeRegistrationApi::class.java)
         val factory = AuthViewModelFactory(repository, SessionStore(applicationContext, BuildConfig.API_BASE_URL))
 
@@ -347,8 +349,9 @@ class MainActivity : ComponentActivity() {
                         var skillsOpen by rememberSaveable { mutableStateOf(false) }
                         var chatFromSkills by rememberSaveable { mutableStateOf(false) }
                         var resourcesOpen by rememberSaveable { mutableStateOf(false) }
+                        var plannerOpen by rememberSaveable { mutableStateOf(false) }
                         val studentPage = when {
-                            chatsOpen -> "chats"; skillsOpen -> "skills"; resourcesOpen -> "resources"
+                            chatsOpen -> "chats"; skillsOpen -> "skills"; resourcesOpen -> "resources"; plannerOpen -> "planner"
                             openTab != null -> "homework"; showTimetable -> "timetable"
                             showAnnouncements -> "announcements"; showMaterials -> "materials"; showAttendance -> "attendance"
                             else -> "home"
@@ -367,6 +370,8 @@ class MainActivity : ComponentActivity() {
                         "materials" -> MaterialScreen(materials,"student",auth::studentAuthorization,{ if (it == 401) auth.expirePlatformSession() else auth.refresh() }) { showMaterials = false }
                         "resources" -> com.campussphere.app.presentation.resources.StudentResourceScreen(resources, auth::studentAuthorization,
                             { if (it == 401) auth.expirePlatformSession() else auth.refresh() }) { resourcesOpen = false }
+                        "planner" -> com.campussphere.app.presentation.planner.StudyPlannerScreen(study, auth::studentAuthorization,
+                            { if (it == 401) auth.expirePlatformSession() else auth.refresh() }) { plannerOpen = false }
                         "attendance" -> AttendanceScreen(attendanceRepository, auth::studentAuthorization, { status ->
                             if (status == 401) auth.expirePlatformSession() else auth.refresh()
                         }, AttendanceMode.STUDENT) { showAttendance = false }
@@ -386,6 +391,7 @@ class MainActivity : ComponentActivity() {
                                     com.campussphere.app.presentation.student.StudentArea.SKILLS -> skillsOpen = true
                                     com.campussphere.app.presentation.student.StudentArea.RESOURCES -> resourcesOpen = true
                                     com.campussphere.app.presentation.student.StudentArea.HOMEWORK -> homeworkTab = "PENDING"
+                                    com.campussphere.app.presentation.student.StudentArea.PLANNER -> plannerOpen = true
                                 }
                             },
                             onRefreshAccount = auth::refresh, onLogout = auth::logout, keep = homeKeep)
