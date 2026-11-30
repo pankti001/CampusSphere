@@ -16,7 +16,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MaterialFilesTest {
-    private static final byte[] PDF = "%PDF-1.4\n1 0 obj\n%%EOF\n".getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\nstartxref\n9\n%%EOF\n".getBytes(StandardCharsets.US_ASCII);
 
     private static MaterialFiles.Upload inspect(String name, String type, byte[] bytes) throws Exception {
         return MaterialFiles.inspect(new MockMultipartFile("file", name, type, bytes));
@@ -60,6 +60,18 @@ class MaterialFilesTest {
         assertInvalid("file.docx", null, zip("[Content_Types].xml", "word/document.xml", "word/vbaProject.bin"));
         assertInvalid("file.docx", null, "PK\u0003\u0004 not a real zip".getBytes(StandardCharsets.ISO_8859_1));
         assertInvalid("file.pdf", "text/html", PDF);
+    }
+
+    @Test void rejectsPdfsNoReaderCanOpen() {
+        // Header and end marker only (the kind of placeholder once published as a study material): no catalog.
+        assertInvalid("notes.pdf", "application/pdf", "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n".getBytes(StandardCharsets.US_ASCII));
+        // A catalog but no cross-reference pointer before the end marker.
+        assertInvalid("notes.pdf", "application/pdf", "%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n".getBytes(StandardCharsets.US_ASCII));
+        // Truncated: the end marker is missing.
+        assertInvalid("notes.pdf", "application/pdf", "%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\nstartxref\n9\n".getBytes(StandardCharsets.US_ASCII));
+        // A modern PDF whose catalog is only named in the cross-reference stream's dictionary is accepted.
+        assertTrue(MaterialFiles.isReadablePdf(("%PDF-1.7\n5 0 obj<</Type/XRef/Root 1 0 R/Size 6>>stream\nx\nendstream\nendobj\n"
+                + "startxref\n9\n%%EOF\n").getBytes(StandardCharsets.US_ASCII)));
     }
 
     @Test void rejectsEmptyOversizedAndNamelessFiles() {

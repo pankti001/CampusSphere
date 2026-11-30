@@ -38,7 +38,7 @@ import static org.mockito.Mockito.*;
  */
 class AssignmentAccessTest {
     private static final long COLLEGE = 3L, ACTOR = 7L;
-    private static final byte[] PDF = "%PDF-1.4\n1 0 obj\n%%EOF\n".getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\nstartxref\n9\n%%EOF\n".getBytes(StandardCharsets.US_ASCII);
 
     @TempDir Path storage;
     private final ScriptedJdbc db = new ScriptedJdbc();
@@ -237,7 +237,7 @@ class AssignmentAccessTest {
         enrolled(state("PUBLISHED", "SINGLE"), new Current(8, "SUBMITTED", 1, sha, ACTOR, null, null));
         Submission retry = submissions.submit(account("STUDENT"), 5, new MockMultipartFile("file", "essay.pdf", "application/pdf", PDF), null);
         assertEquals(8, retry.id());
-        byte[] other = "%PDF-1.4\n2 0 obj\n%%EOF\n".getBytes(StandardCharsets.US_ASCII);
+        byte[] other = "%PDF-1.4\n2 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 2 0 R>>\nstartxref\n9\n%%EOF\n".getBytes(StandardCharsets.US_ASCII);
         assertError(ApiError.SUBMISSION_CONFLICT, () -> submissions.submit(account("STUDENT"), 5,
                 new MockMultipartFile("file", "essay2.pdf", "application/pdf", other), null));
         assertFalse(db.ran("INSERT INTO public.assignment_submissions"));

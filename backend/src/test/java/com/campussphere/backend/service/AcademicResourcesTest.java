@@ -35,7 +35,7 @@ class AcademicResourcesTest {
     static final long PROF = 50L, PROF_B = 60L, STUDENT = 7L, OTHER_STUDENT = 8L, ADMIN = 1L, ADMIN_B = 2L;
     static final long SUBJECT = 300L, ASSIGNMENT = 900L, DIVISION = 31L, ID = 5000L;
     static final OffsetDateTime NOW = OffsetDateTime.parse("2026-11-28T10:00:00+05:30");
-    static final byte[] PDF = "%PDF-1.4\n1 0 obj\n%%EOF\n".getBytes(StandardCharsets.US_ASCII);
+    static final byte[] PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\nstartxref\n9\n%%EOF\n".getBytes(StandardCharsets.US_ASCII);
     static final String SYLLABUS_SELECT = "FROM public.syllabus_versions r";
     static final String PAPER_SELECT = "FROM public.question_papers r";
     static final String TEACHING = "SELECT id, division_id FROM public.faculty_subject_assignments";
@@ -286,7 +286,7 @@ class AcademicResourcesTest {
         UUID old = UUID.randomUUID();
         Files.write(storage.resolve(old.toString()), PDF);
         db.on(SYLLABUS_SELECT, List.of(entry("SYLLABUS", "PUBLISHED", true))).on("SELECT storage_key", old);
-        resources.replaceFile(account(PROF, A, "FACULTY"), Kind.SYLLABUS, ID, pdf("syllabus v2.pdf", "%PDF-1.5\n2 0 obj\n%%EOF\n".getBytes(StandardCharsets.US_ASCII)));
+        resources.replaceFile(account(PROF, A, "FACULTY"), Kind.SYLLABUS, ID, pdf("syllabus v2.pdf", "%PDF-1.5\n2 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 2 0 R>>\nstartxref\n9\n%%EOF\n".getBytes(StandardCharsets.US_ASCII)));
         assertEquals(2, storage.toFile().list().length);
         assertEquals("REPLACE", db.calls("INSERT INTO public.academic_resource_events").getFirst().args().get(3));
         finish(TransactionSynchronization.STATUS_COMMITTED);

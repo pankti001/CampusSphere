@@ -23,7 +23,7 @@ import static org.mockito.Mockito.*;
 /** Rules and access of student groups and chat, against the SQL the service runs (no database). */
 class StudentChatsTest {
     private static final long COLLEGE = 3L, ME = 7L;
-    private static final byte[] PDF = "%PDF-1.4\n1 0 obj\n%%EOF\n".getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\nstartxref\n9\n%%EOF\n".getBytes(StandardCharsets.US_ASCII);
 
     @TempDir Path storage;
     private final ScriptedJdbc db = new ScriptedJdbc();

@@ -116,8 +116,7 @@ public class MaterialFiles {
 
     static boolean contentMatches(Format format, byte[] bytes) throws IOException {
         return switch (format) {
-            case PDF -> startsWith(bytes, "%PDF-") && new String(bytes, Math.max(0, bytes.length - 1024),
-                    Math.min(1024, bytes.length), StandardCharsets.ISO_8859_1).contains("%%EOF");
+            case PDF -> isReadablePdf(bytes);
             case TXT -> isPlainUtf8(bytes);
             case DOCX -> isOfficePackage(bytes, "word/document.xml");
             case PPTX -> isOfficePackage(bytes, "ppt/presentation.xml");
@@ -129,6 +128,20 @@ public class MaterialFiles {
             case PNG -> startsWith(bytes, "\u0089PNG\r\n\u001a\n")
                     && endsWithin(bytes, "IEND".getBytes(StandardCharsets.US_ASCII), 32);
         };
+    }
+
+    /**
+     * A PDF a reader can open: the header, and at the end the "startxref" pointer and the end-of-file marker, plus a
+     * /Root entry naming the document catalog (it sits in the trailer or the cross-reference stream's dictionary,
+     * which are never compressed, so this also holds for modern compressed PDFs). A file with only a header and an
+     * end marker, which no reader can show, is refused.
+     */
+    static boolean isReadablePdf(byte[] bytes) {
+        if (!startsWith(bytes, "%PDF-")) return false;
+        String tail = new String(bytes, Math.max(0, bytes.length - 1024), Math.min(1024, bytes.length), StandardCharsets.ISO_8859_1);
+        int startxref = tail.lastIndexOf("startxref");
+        if (startxref < 0 || tail.indexOf("%%EOF", startxref) < 0) return false;
+        return new String(bytes, StandardCharsets.ISO_8859_1).contains("/Root");
     }
 
     /** True when {@code marker} occurs within the last {@code window} bytes. */
