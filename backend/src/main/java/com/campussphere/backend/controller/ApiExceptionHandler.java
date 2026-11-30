@@ -52,8 +52,12 @@ class ApiExceptionHandler {
         return response(ApiError.DATABASE_UNAVAILABLE);
     }
 
+    /**
+     * Errors are always JSON, stated explicitly, so a request that asked for a live stream (the tutor's answers) still
+     * gets the real error (for example 404 or 400) instead of a 500 because JSON wasn't in its Accept header.
+     */
     private ResponseEntity<ApiError.Body> response(ApiError error) {
-        var response = ResponseEntity.status(error.status());
+        var response = ResponseEntity.status(error.status()).contentType(org.springframework.http.MediaType.APPLICATION_JSON);
         if (error == ApiError.INVALID_AUTHENTICATION) {
             response.header("WWW-Authenticate", "Bearer");
         }

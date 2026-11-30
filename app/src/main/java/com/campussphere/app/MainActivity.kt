@@ -130,6 +130,9 @@ class MainActivity : ComponentActivity() {
         val platformRepository = PlatformRepository(RetrofitClient.createService(PlatformApi::class.java))
         val study = com.campussphere.app.data.repository.StudyRepository(
             RetrofitClient.createService(com.campussphere.app.data.remote.api.StudyApi::class.java))
+        val tutor = com.campussphere.app.data.repository.TutorRepository(
+            RetrofitClient.createService(com.campussphere.app.data.remote.api.TutorApi::class.java),
+            RetrofitClient.streamClient, RetrofitClient.baseUrl)
         val registrationApi = RetrofitClient.createService(com.campussphere.app.data.remote.api.CollegeRegistrationApi::class.java)
         val factory = AuthViewModelFactory(repository, SessionStore(applicationContext, BuildConfig.API_BASE_URL))
 
@@ -350,8 +353,17 @@ class MainActivity : ComponentActivity() {
                         var chatFromSkills by rememberSaveable { mutableStateOf(false) }
                         var resourcesOpen by rememberSaveable { mutableStateOf(false) }
                         var plannerOpen by rememberSaveable { mutableStateOf(false) }
+                        // The planner's state lives here, so after "Explain" opens the AI tutor, Back returns to the same planner page.
+                        val plannerKeep = androidx.compose.runtime.remember { object : androidx.lifecycle.ViewModelStoreOwner {
+                            override val viewModelStore = androidx.lifecycle.ViewModelStore() } }
+                        DisposableEffect(plannerKeep) { onDispose { plannerKeep.viewModelStore.clear() } }
+                        var tutorOpen by rememberSaveable { mutableStateOf(false) }
+                        // A planner "Explain" request waiting for the tutor to take it (cleared once taken).
+                        var tutorExplainSubject by rememberSaveable { mutableStateOf<Long?>(null) }
+                        var tutorExplainTopic by rememberSaveable { mutableStateOf<String?>(null) }
                         val studentPage = when {
-                            chatsOpen -> "chats"; skillsOpen -> "skills"; resourcesOpen -> "resources"; plannerOpen -> "planner"
+                            // The tutor comes before the planner: when the tutor closes, the planner it was opened from shows again.
+                            chatsOpen -> "chats"; tutorOpen -> "tutor"; skillsOpen -> "skills"; resourcesOpen -> "resources"; plannerOpen -> "planner"
                             openTab != null -> "homework"; showTimetable -> "timetable"
                             showAnnouncements -> "announcements"; showMaterials -> "materials"; showAttendance -> "attendance"
                             else -> "home"
@@ -371,7 +383,19 @@ class MainActivity : ComponentActivity() {
                         "resources" -> com.campussphere.app.presentation.resources.StudentResourceScreen(resources, auth::studentAuthorization,
                             { if (it == 401) auth.expirePlatformSession() else auth.refresh() }) { resourcesOpen = false }
                         "planner" -> com.campussphere.app.presentation.planner.StudyPlannerScreen(study, auth::studentAuthorization,
-                            { if (it == 401) auth.expirePlatformSession() else auth.refresh() }) { plannerOpen = false }
+                            { if (it == 401) auth.expirePlatformSession() else auth.refresh() }, keep = plannerKeep,
+                            onExplain = { subjectId, topic ->
+                                tutorExplainSubject = subjectId; tutorExplainTopic = topic; tutorOpen = true
+                            }) { plannerOpen = false }
+                        "tutor" -> {
+                            val subjectId = tutorExplainSubject
+                            val topic = tutorExplainTopic
+                            com.campussphere.app.presentation.tutor.TutorScreen(tutor, auth::studentAuthorization,
+                                { if (it == 401) auth.expirePlatformSession() else auth.refresh() },
+                                explain = if (subjectId != null && topic != null)
+                                    com.campussphere.app.presentation.tutor.TutorExplain(subjectId, topic) else null,
+                                onExplainUsed = { tutorExplainSubject = null; tutorExplainTopic = null }) { tutorOpen = false }
+                        }
                         "attendance" -> AttendanceScreen(attendanceRepository, auth::studentAuthorization, { status ->
                             if (status == 401) auth.expirePlatformSession() else auth.refresh()
                         }, AttendanceMode.STUDENT) { showAttendance = false }
@@ -391,7 +415,13 @@ class MainActivity : ComponentActivity() {
                                     com.campussphere.app.presentation.student.StudentArea.SKILLS -> skillsOpen = true
                                     com.campussphere.app.presentation.student.StudentArea.RESOURCES -> resourcesOpen = true
                                     com.campussphere.app.presentation.student.StudentArea.HOMEWORK -> homeworkTab = "PENDING"
-                                    com.campussphere.app.presentation.student.StudentArea.PLANNER -> plannerOpen = true
+                                    com.campussphere.app.presentation.student.StudentArea.PLANNER -> {
+                                        // Opened from home, the planner starts fresh.
+                                        plannerKeep.viewModelStore.clear(); plannerOpen = true
+                                    }
+                                    com.campussphere.app.presentation.student.StudentArea.TUTOR -> {
+                                        tutorExplainSubject = null; tutorExplainTopic = null; tutorOpen = true
+                                    }
                                 }
                             },
                             onRefreshAccount = auth::refresh, onLogout = auth::logout, keep = homeKeep)

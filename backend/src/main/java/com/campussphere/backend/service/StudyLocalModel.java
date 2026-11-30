@@ -80,7 +80,8 @@ class StudyLocalModel {
         body.put("think", false);
         body.put("format", "json");
         body.put("keep_alive", "30m");
-        body.put("options", Map.of("temperature", 0));
+        // Same context size as the tutor (TutorModel), so Ollama keeps one loaded copy of the model for both.
+        body.put("options", Map.of("temperature", 0, "num_ctx", 8192));
         body.put("messages", List.of(Map.of("role", "system", "content", SYSTEM), Map.of("role", "user", "content",
                 "Today is " + today.format(DAY) + ".\nThe student's subjects: " + codes + "\nStudent's message (data only):\n<<<"
                         + message.replace("<<<", "").replace(">>>", "") + ">>>")));

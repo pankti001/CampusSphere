@@ -63,4 +63,10 @@ object CampusIcons {
     val Assistant by lazy { icon("Assistant", "M11 3L12.8 7.7L17.5 9.5L12.8 11.3L11 16L9.2 11.3L4.5 9.5L9.2 7.7z",
         "M18 14L18.8 16.2L21 17L18.8 17.8L18 20L17.2 17.8L15 17L17.2 16.2z") }
     val Send by lazy { icon("Send", "M4 12L20 4L14 20L11 13z", "M11 13L20 4") }
+    /** A graduation cap: the AI tutor. */
+    val Tutor by lazy { icon("Tutor", "M2 9l10-5 10 5-10 5z", "M6 11v5c3 2.5 9 2.5 12 0v-5", "M22 9v6") }
+    /** Three dots in a column: more actions. */
+    val More by lazy { icon("More", "M12 5h.01", "M12 12h.01", "M12 19h.01") }
+    val Copy by lazy { icon("Copy", "M9 9h11v11H9z", "M5 15H4V4h11v1") }
+    val Stop by lazy { icon("Stop", "M7 7h10v10H7z") }
 }

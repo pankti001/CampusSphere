@@ -23,10 +23,12 @@ import java.time.LocalDate
  * and the study assistant chat (phase 3, StudyAssistantPage.kt).
  */
 @Composable
-fun StudyPlannerScreen(repo: StudyRepository, auth: () -> String, lost: (Int) -> Unit, exit: () -> Unit) {
+fun StudyPlannerScreen(repo: StudyRepository, auth: () -> String, lost: (Int) -> Unit, keep: ViewModelStoreOwner? = null,
+                       onExplain: ((subjectId: Long, topic: String) -> Unit)? = null, exit: () -> Unit) {
+    // With [keep] (owned by the caller), the planner stays where it was while the AI tutor explains a topic.
     val owner = remember { object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() } }
     DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
-    val vm = viewModel<StudyPlannerViewModel>(viewModelStoreOwner = owner) { StudyPlannerViewModel(repo, auth, lost) }
+    val vm = viewModel<StudyPlannerViewModel>(viewModelStoreOwner = keep ?: owner) { StudyPlannerViewModel(repo, auth, lost) }
     LaunchedEffect(vm) { if (!vm.loaded) vm.load() }
 
     var confirmDelete by remember { mutableStateOf(false) }
@@ -131,7 +133,7 @@ fun StudyPlannerScreen(repo: StudyRepository, auth: () -> String, lost: (Int) ->
             PlannerPage.PREFERENCES -> preferencesPage(vm)
             PlannerPage.PLAN_PREVIEW -> planPreviewPage(vm, today)
             PlannerPage.SUBJECTS -> subjectsPage(vm)
-            PlannerPage.SUBJECT -> subjectPage(vm, dialogs)
+            PlannerPage.SUBJECT -> subjectPage(vm, dialogs, onExplain)
             PlannerPage.GOALS -> goalsPage(vm, dialogs)
             PlannerPage.GOAL_FORM -> goalFormPage(vm, dialogs)
             PlannerPage.EXAMS -> examsPage(vm, dialogs)

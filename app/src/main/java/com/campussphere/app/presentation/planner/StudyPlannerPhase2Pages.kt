@@ -277,7 +277,8 @@ internal fun LazyListScope.subjectsPage(vm: StudyPlannerViewModel) {
     }
 }
 
-internal fun LazyListScope.subjectPage(vm: StudyPlannerViewModel, dialogs: PlannerDialogs) {
+internal fun LazyListScope.subjectPage(vm: StudyPlannerViewModel, dialogs: PlannerDialogs,
+                                       onExplain: ((subjectId: Long, topic: String) -> Unit)? = null) {
     val s = vm.subjectTopics ?: return
     item(key = "subject-summary") {
         InfoCard {
@@ -299,12 +300,14 @@ internal fun LazyListScope.subjectPage(vm: StudyPlannerViewModel, dialogs: Plann
     if (s.topics.isEmpty()) item(key = "subject-empty") {
         EmptyState("No topics yet", "There's no published syllabus for this subject yet. Add your own topics to track what you've covered.")
     }
-    items(s.topics, key = { "topic-${it.key}" }) { t -> TopicRow(t, vm, dialogs) }
+    val explain = onExplain?.let { open -> { t: StudyTopic -> open(s.subject.id, t.title) } }
+    items(s.topics, key = { "topic-${it.key}" }) { t -> TopicRow(t, vm, dialogs, explain) }
 }
 
+/** [onExplain] opens the AI tutor, which explains this topic in a new chat for the subject. */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-private fun TopicRow(t: StudyTopic, vm: StudyPlannerViewModel, dialogs: PlannerDialogs) {
+private fun TopicRow(t: StudyTopic, vm: StudyPlannerViewModel, dialogs: PlannerDialogs, onExplain: ((StudyTopic) -> Unit)? = null) {
     val scheme = MaterialTheme.colorScheme
     var open by rememberSaveable(t.key) { mutableStateOf(false) }
     val details = t.details?.takeIf { it.isNotBlank() }
@@ -321,7 +324,8 @@ private fun TopicRow(t: StudyTopic, vm: StudyPlannerViewModel, dialogs: PlannerD
             }
             if (open && details != null) Text(details, Modifier.padding(start = 12.dp, bottom = 4.dp),
                 style = MaterialTheme.typography.bodyMedium)
-            if (details != null || topicIsOwn(t)) FlowRow(Modifier.padding(start = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (details != null || topicIsOwn(t) || onExplain != null) FlowRow(Modifier.padding(start = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (onExplain != null) TextButton({ onExplain(t) }, enabled = !vm.busy) { Text("Explain") }
                 if (details != null) TextButton({ open = !open }) { Text(if (open) "Hide details" else "Show details") }
                 if (topicIsOwn(t)) {
                     TextButton({ dialogs.renameText = t.title; dialogs.renameTopic = t }, enabled = !vm.busy) { Text("Rename") }

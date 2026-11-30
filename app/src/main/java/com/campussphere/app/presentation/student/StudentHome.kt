@@ -144,7 +144,7 @@ class StudentHomeViewModel(
 }
 
 /** Where a dashboard button leads. */
-enum class StudentArea { TIMETABLE, ATTENDANCE, MATERIALS, ANNOUNCEMENTS, CHATS, SKILLS, RESOURCES, HOMEWORK, PLANNER }
+enum class StudentArea { TIMETABLE, ATTENDANCE, MATERIALS, ANNOUNCEMENTS, CHATS, SKILLS, RESOURCES, HOMEWORK, PLANNER, TUTOR }
 
 /** Badge numbers for the shortcut grid, worked out from what has loaded (0 when unknown). */
 internal data class StudentBadges(val assignments: Long, val chats: Long, val skills: Long, val notices: Long)
@@ -235,6 +235,7 @@ fun StudentHomeScreen(vmFactory: () -> StudentHomeViewModel, open: (StudentArea,
                 SectionHeader("Everything")
                 ShortcutGrid(listOf(
                     Shortcut("Study planner", CampusIcons.Clock, 0) { open(StudentArea.PLANNER, null) },
+                    Shortcut("AI Tutor", CampusIcons.Tutor, 0) { open(StudentArea.TUTOR, null) },
                     Shortcut("Timetable", CampusIcons.Calendar, 0) { open(StudentArea.TIMETABLE, null) },
                     Shortcut("Attendance", CampusIcons.Checklist, 0) { open(StudentArea.ATTENDANCE, null) },
                     Shortcut("Assignments", CampusIcons.Homework, badges.assignments) { open(StudentArea.HOMEWORK, null) },
