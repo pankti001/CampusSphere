@@ -37,6 +37,17 @@ internal fun LazyListScope.planPage(vm: StudyPlannerViewModel, today: LocalDate)
     item(key = "plan-add") {
         PrimaryButton("Add study session", { vm.openNew() }, enabled = !vm.busy, icon = CampusIcons.Plus)
     }
+    item(key = "plan-suggest") {
+        val daily = vm.planTab == 0
+        val shown = if (daily) vm.planDay?.sessions.orEmpty() else vm.planWeek?.days.orEmpty().flatMap { it.sessions }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecondaryButton("Make a week plan",
+                { vm.makePlan("WEEK", from = weekPlanFrom(if (daily) vm.planDate else vm.planWeekStart, today)) },
+                enabled = !vm.busy, icon = CampusIcons.Clock)
+            if (anyMissed(shown)) SecondaryButton("Move missed sessions", { vm.makePlan("RESCHEDULE") }, enabled = !vm.busy,
+                icon = CampusIcons.Refresh)
+        }
+    }
     if (vm.planTab == 0) dailyPlan(vm, today) else weeklyPlan(vm, today)
 }
 
@@ -226,6 +237,21 @@ internal fun LazyListScope.progressPage(vm: StudyPlannerViewModel, today: LocalD
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+    p.consistency?.let { c ->
+        item(key = "progress-consistency") {
+            HomeCard("Consistency") {
+                Text(consistencyText(c), style = MaterialTheme.typography.titleSmall)
+                Text(streakText(c.streakDays), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+    p.goals?.let { g ->
+        item(key = "progress-goals") {
+            HomeCard("Goals", action = "Open", onAction = { vm.openGoals() }) {
+                Text(goalCountText(g), style = MaterialTheme.typography.titleSmall)
+            }
+        }
+    }
     item(key = "progress-status") {
         HomeCard("Sessions by status") {
             STUDY_STATUSES.forEach { (status, label) ->
@@ -384,7 +410,7 @@ internal fun ChoiceFields(form: PreferencesForm, subjects: List<StudySubject>,
 }
 
 @Composable
-private fun NumberField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
+internal fun NumberField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
     OutlinedTextField(value, { onChange(it.filter(Char::isDigit).take(4)) }, modifier, label = { Text(label) }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
 }
@@ -392,7 +418,7 @@ private fun NumberField(value: String, onChange: (String) -> Unit, label: String
 /** A date typed as YYYY-MM-DD, or picked from the calendar. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
+internal fun DateField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     OutlinedTextField(value, { onChange(it.take(10)) }, modifier.fillMaxWidth(), label = { Text(label) },
         placeholder = { Text("YYYY-MM-DD") }, singleLine = true,
@@ -416,7 +442,7 @@ private fun DateField(value: String, onChange: (String) -> Unit, label: String, 
 /** A time typed as HH:MM, or picked from the clock. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TimeField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
+internal fun TimeField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     OutlinedTextField(value, { onChange(it.take(5)) }, modifier, label = { Text(label) }, placeholder = { Text("HH:MM") },
         singleLine = true, trailingIcon = { IconButton({ open = true }) { Icon(CampusIcons.Clock, "Choose time") } })

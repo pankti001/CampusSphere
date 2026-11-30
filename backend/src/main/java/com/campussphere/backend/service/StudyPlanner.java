@@ -70,7 +70,11 @@ public class StudyPlanner {
                            List<DayPlan> days, List<SubjectMinutes> bySubject) {}
     public record WeekTotal(LocalDate start, int plannedMinutes, int completedMinutes) {}
     public record Progress(LocalDate weekStart, int weeklyTargetMinutes, int plannedMinutes, int completedMinutes,
-                           Map<String, Integer> sessionsByStatus, List<SubjectMinutes> bySubject, List<WeekTotal> recentWeeks) {}
+                           Map<String, Integer> sessionsByStatus, List<SubjectMinutes> bySubject, List<WeekTotal> recentWeeks,
+                           Consistency consistency, GoalCount goals) {}
+    /** Days with at least one completed session in the last 28 days, and how many days in a row up to today. */
+    public record Consistency(int daysStudied, int ofDays, int streakDays) {}
+    public record GoalCount(int done, int open) {}
 
     /** The student's current class, taken from their enrollment; never from the request. */
     record Enrollment(long programId, long semesterId, String college, String department, String program,
@@ -93,7 +97,9 @@ public class StudyPlanner {
         this.zone = zone;
     }
 
-    private ZonedDateTime now() { return ZonedDateTime.now(clock).withZoneSameInstant(zone); }
+    ZonedDateTime now() { return ZonedDateTime.now(clock).withZoneSameInstant(zone); }
+    JdbcTemplate db() { return db; }
+    ZoneId zone() { return zone; }
 
     // ---- Academic context ----
 
@@ -122,7 +128,7 @@ public class StudyPlanner {
     }
 
     /** Lessons of the student's own class, from the published timetable (empty when none is published). */
-    private Map<Integer, List<Lesson>> lessons(Account actor) {
+    Map<Integer, List<Lesson>> lessons(Account actor) {
         var byDay = new HashMap<Integer, List<Lesson>>();
         for (var slot : timetables.studentWeek(actor).slots()) {
             if (!"LESSON".equals(slot.kind())) continue;
@@ -266,7 +272,7 @@ public class StudyPlanner {
                 to.atStartOfDay(zone).toOffsetDateTime());
     }
 
-    private Session find(long college, long student, long id, boolean lock) {
+    Session find(long college, long student, long id, boolean lock) {
         return db.query(SESSION_SELECT + " AND s.id = ?" + (lock ? " FOR UPDATE OF s" : ""), (r, i) -> session(r),
                 college, student, id).stream().findFirst().orElseThrow(ApiError.STUDY_NOT_FOUND::exception);
     }
@@ -308,20 +314,20 @@ public class StudyPlanner {
         return !outsideHours(prefs, in.date(), new Span(in.start(), in.end())).isEmpty();
     }
 
-    private static int daysBits(Preferences p) {
+    static int daysBits(Preferences p) {
         int bits = 0;
         for (int d : p.days()) bits |= 1 << (d - 1);
         return bits;
     }
 
     /** Setup must be done and the student enrolled before sessions can be planned; locks the student's planner row. */
-    private Preferences readyPreferences(long college, long student, boolean lock) {
+    Preferences readyPreferences(long college, long student, boolean lock) {
         Preferences prefs = preferences(college, student, lock);
         if (prefs == null || !prefs.setupCompleted()) throw ApiError.STUDY_SETUP_REQUIRED.exception();
         return prefs;
     }
 
-    private Enrollment readyEnrollment(long college, long student) {
+    Enrollment readyEnrollment(long college, long student) {
         Enrollment e = enrollment(college, student);
         if (e == null) throw ApiError.STUDY_NOT_ENROLLED.exception();
         return e;
@@ -487,7 +493,17 @@ public class StudyPlanner {
                     .map(s -> new SessionTime(s.status(), s.minutes(), s.actualMinutes())).toList();
             weeks.add(new WeekTotal(ws, StudyRules.plannedMinutes(t), StudyRules.completedMinutes(t)));
         }
+        LocalDate today = now().toLocalDate();
+        var studied = new TreeSet<LocalDate>();
+        sessions(college, actor.id(), today.minusDays(27), today.plusDays(1)).stream()
+                .filter(s -> s.status().equals("COMPLETED")).forEach(s -> studied.add(s.date()));
+        int streak = 0;
+        for (LocalDate d = studied.contains(today) ? today : today.minusDays(1); studied.contains(d); d = d.minusDays(1)) streak++;
+        var goals = db.query("SELECT status, count(*) FROM public.study_goals WHERE college_id = ? AND student_id = ? GROUP BY status",
+                (r, i) -> Map.entry(r.getString(1), r.getInt(2)), college, actor.id());
+        int done = goals.stream().filter(g -> g.getKey().equals("DONE")).mapToInt(Map.Entry::getValue).sum();
+        int open = goals.stream().filter(g -> g.getKey().equals("OPEN")).mapToInt(Map.Entry::getValue).sum();
         return new Progress(start, prefs.weeklyTargetMinutes(), StudyRules.plannedMinutes(times), StudyRules.completedMinutes(times),
-                counts, bySubject(thisWeek), weeks);
+                counts, bySubject(thisWeek), weeks, new Consistency(studied.size(), 28, streak), new GoalCount(done, open));
     }
 }

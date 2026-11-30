@@ -3,7 +3,6 @@ package com.campussphere.app.presentation.planner
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,11 +15,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.campussphere.app.data.repository.StudyRepository
 import com.campussphere.app.ui.brand.*
 import java.time.LocalDate
-import java.time.LocalTime
 
 /**
- * The student's study planner (phase 1: manual planning). First visit runs a four-step setup; after that the planner
- * home leads to the daily and weekly plan, session details, the add/edit form, progress and study preferences.
+ * The student's study planner. First visit runs a four-step setup; after that the planner home leads to the daily and
+ * weekly plan, session details, the add/edit form, progress and study preferences (phase 1), and to suggested plans,
+ * subjects and topics, goals, the student's own exam dates and notices (phase 2, pages in StudyPlannerPhase2Pages.kt).
  */
 @Composable
 fun StudyPlannerScreen(repo: StudyRepository, auth: () -> String, lost: (Int) -> Unit, exit: () -> Unit) {
@@ -32,6 +31,7 @@ fun StudyPlannerScreen(repo: StudyRepository, auth: () -> String, lost: (Int) ->
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmCancel by remember { mutableStateOf(false) }
     var completing by remember { mutableStateOf<String?>(null) }
+    val dialogs = remember { PlannerDialogs() }
     val back: () -> Unit = { if (!vm.back()) exit() }
     BackHandler { if (!vm.busy) back() }
 
@@ -39,6 +39,9 @@ fun StudyPlannerScreen(repo: StudyRepository, auth: () -> String, lost: (Int) ->
     val today = LocalDate.now()
     val enrolled = vm.profile?.academic?.enrolled == true
     val editing = vm.editing
+    val plan = vm.plan
+    val previewWaiting = page == PlannerPage.PLAN_PREVIEW && plan != null && plan.status == "PENDING" &&
+        vm.planStale == null && plan.items.isNotEmpty()
 
     CampusPage(
         title = when (page) {
@@ -53,11 +56,22 @@ fun StudyPlannerScreen(repo: StudyRepository, auth: () -> String, lost: (Int) ->
             }
             PlannerPage.PROGRESS -> "Progress"
             PlannerPage.PREFERENCES -> "Study preferences"
+            PlannerPage.PLAN_PREVIEW -> plan?.let { planTitle(it.kind) } ?: "Suggested plan"
+            PlannerPage.SUBJECTS -> "Subjects & topics"
+            PlannerPage.SUBJECT -> vm.subjectTopics?.subject?.code ?: "Subject"
+            PlannerPage.GOALS -> "Goals"
+            PlannerPage.GOAL_FORM -> if (vm.editingGoal == null) "Add goal" else "Edit goal"
+            PlannerPage.EXAMS -> "Exams"
+            PlannerPage.EXAM_FORM -> if (vm.editingExam == null) "Add exam date" else "Edit exam date"
+            PlannerPage.NOTICES -> "Notices"
         },
         subtitle = when (page) {
             PlannerPage.SETUP -> if (enrolled) "Step ${vm.setupStep + 1} of 4" else null
             PlannerPage.DETAIL -> vm.selected?.let { "${it.subjectCode} · ${it.subject}" }
             PlannerPage.PROGRESS -> "This week"
+            PlannerPage.PLAN_PREVIEW -> "A suggestion. Nothing is saved until you use it."
+            PlannerPage.SUBJECT -> vm.subjectTopics?.subject?.name
+            PlannerPage.EXAMS, PlannerPage.EXAM_FORM -> "Your own dates, not official"
             else -> null
         },
         onBack = back,
@@ -68,12 +82,36 @@ fun StudyPlannerScreen(repo: StudyRepository, auth: () -> String, lost: (Int) ->
             PlannerPage.PLAN -> if (vm.planTab == 0) "plan-day-${vm.planDate}" else "plan-week-${vm.planWeekStart}"
             PlannerPage.DETAIL -> "detail-${vm.selected?.id}"
             PlannerPage.FORM -> "form-${editing?.id ?: "new"}"
+            PlannerPage.PLAN_PREVIEW -> "preview-${plan?.id}"
+            PlannerPage.SUBJECT -> "subject-${vm.subjectTopics?.subject?.id}"
+            PlannerPage.GOAL_FORM -> "goal-form-${vm.editingGoal?.id ?: "new"}"
+            PlannerPage.EXAM_FORM -> "exam-form-${vm.editingExam?.id ?: "new"}"
             else -> page.name
         },
         error = vm.error,
         onRetry = { vm.retry() },
         notice = vm.notice,
-        bottomBar = if (page == PlannerPage.SETUP && enrolled) ({ SetupBar(vm) }) else null,
+        actions = {
+            when (page) {
+                PlannerPage.HOME -> if (vm.profile != null) {
+                    val unread = vm.home?.unreadNotices ?: 0
+                    IconButton({ vm.openNotices() }, enabled = !vm.busy) {
+                        BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) } }) {
+                            Icon(CampusIcons.Bell, if (unread > 0) "Notices, $unread unread" else "Notices")
+                        }
+                    }
+                }
+                PlannerPage.NOTICES -> if (vm.notices.orEmpty().any { !it.read }) {
+                    TextButton({ vm.readAllNotices() }, enabled = !vm.busy) { Text("Mark all read") }
+                }
+                else -> {}
+            }
+        },
+        bottomBar = when {
+            page == PlannerPage.SETUP && enrolled -> ({ SetupBar(vm) })
+            previewWaiting -> ({ PlanPreviewBar(vm) })
+            else -> null
+        },
     ) {
         when (page) {
             PlannerPage.SETUP -> setupPage(vm, exit)
@@ -84,8 +122,18 @@ fun StudyPlannerScreen(repo: StudyRepository, auth: () -> String, lost: (Int) ->
             PlannerPage.FORM -> formPage(vm)
             PlannerPage.PROGRESS -> progressPage(vm, today)
             PlannerPage.PREFERENCES -> preferencesPage(vm)
+            PlannerPage.PLAN_PREVIEW -> planPreviewPage(vm, today)
+            PlannerPage.SUBJECTS -> subjectsPage(vm)
+            PlannerPage.SUBJECT -> subjectPage(vm, dialogs)
+            PlannerPage.GOALS -> goalsPage(vm, dialogs)
+            PlannerPage.GOAL_FORM -> goalFormPage(vm, dialogs)
+            PlannerPage.EXAMS -> examsPage(vm, dialogs)
+            PlannerPage.EXAM_FORM -> examFormPage(vm, dialogs)
+            PlannerPage.NOTICES -> noticesPage(vm)
         }
     }
+
+    PlannerDialogsHost(vm, dialogs)
 
     completing?.let { text ->
         val minutes = text.toIntOrNull()
@@ -166,7 +214,7 @@ private fun LazyListScope.setupPage(vm: StudyPlannerViewModel, exit: () -> Unit)
         else -> item(key = "setup-review") {
             val f = vm.prefsForm
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                MessageBanner("You can add sessions now; automatic plans come next.")
+                MessageBanner("After saving you can make your first week plan, or add sessions yourself.")
                 HomeCard("Your class", action = "View", onAction = { vm.setupStep = 0 }) {
                     InfoRow("Class", listOfNotNull(academic.program, academic.semester, academic.division).joinToString(" · ")
                         .ifEmpty { "Not set" })
@@ -214,68 +262,6 @@ private fun ChoicesSummary(f: PreferencesForm, vm: StudyPlannerViewModel) {
 }
 
 private fun minutesText(text: String) = text.trim().toIntOrNull()?.let { studyMinutes(it) } ?: text
-
-// ---- Home ----
-
-private fun LazyListScope.homePage(vm: StudyPlannerViewModel, today: LocalDate) {
-    val profile = vm.profile ?: return
-    val day = vm.today
-    val week = vm.week
-    item(key = "home-hello") {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(studyGreeting(LocalTime.now().hour), style = MaterialTheme.typography.headlineSmall)
-            val a = profile.academic
-            Text(listOfNotNull(a.program, a.semester, a.division).joinToString(" · ").ifEmpty { "Your study plan" },
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-    item(key = "home-numbers") {
-        val waiting = if (vm.loading) "…" else "–"
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                NumberTile("Today's target", day?.let { studyMinutesShort(it.targetMinutes) } ?: waiting,
-                    if (day?.studyDay == false) "Not a study day" else "Your daily goal", Tone.Accent,
-                    Modifier.weight(1f)) { vm.openPlan(today) }
-                NumberTile("Planned", day?.let { studyMinutesShort(it.plannedMinutes) } ?: waiting, "On today's plan",
-                    Tone.Accent, Modifier.weight(1f)) { vm.openPlan(today) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                NumberTile("Completed", day?.let { studyMinutesShort(it.completedMinutes) } ?: waiting, "Time you reported",
-                    Tone.Positive, Modifier.weight(1f)) { vm.openPlan(today) }
-                val left = day?.let { remainingMinutes(it.targetMinutes, it.completedMinutes) }
-                NumberTile("Remaining", left?.let { studyMinutesShort(it) } ?: waiting, "To reach today's target",
-                    if (left == 0) Tone.Positive else Tone.Warning, Modifier.weight(1f)) { vm.openPlan(today) }
-            }
-        }
-    }
-    item(key = "home-shortcuts") {
-        ShortcutGrid(listOf(
-            Shortcut("Add study session", CampusIcons.Plus, 0) { vm.openNew(today) },
-            Shortcut("My plan", CampusIcons.Calendar, 0) { vm.openPlan(today) },
-            Shortcut("Progress", CampusIcons.Chart, 0) { vm.openProgress() },
-            Shortcut("Study preferences", CampusIcons.Settings, 0) { vm.openPreferences() },
-        ))
-    }
-    item(key = "home-today-head") {
-        SectionHeader("Today's sessions", action = { TextButton({ vm.openNew(today) }, enabled = !vm.busy) { Text("Add") } })
-    }
-    if (day != null && day.sessions.isEmpty()) item(key = "home-today-empty") {
-        Text(if (day.studyDay) "Nothing planned for today yet." else "Today isn't one of your study days.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    items(day?.sessions.orEmpty(), key = { "home-session-${it.id}" }) { s -> SessionRow(s) { vm.openDetail(s) } }
-    if (week != null) {
-        item(key = "home-week") {
-            HomeCard("This week", action = "Week plan", onAction = { vm.openPlan(today, weekly = true) }) {
-                WeekTarget(week.weeklyTargetMinutes, week.plannedMinutes, week.completedMinutes)
-            }
-        }
-        if (week.bySubject.isNotEmpty()) {
-            item(key = "home-subjects-head") { SectionHeader("By subject this week") }
-            items(week.bySubject, key = { "home-subject-${it.subjectId}" }) { SubjectRow(it) }
-        }
-    }
-}
 
 // ---- Preferences ----
 

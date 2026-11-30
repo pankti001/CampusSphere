@@ -79,6 +79,10 @@ fun CampusPage(
         }
         val memory = rememberSaveable(saver = ScrollMemory.Saver) { ScrollMemory() }
         val state = memory.state(stateKey.toString())
+        // A message added above the first row would otherwise sit just out of view: show it when the list is at the top.
+        androidx.compose.runtime.LaunchedEffect(notice, error) {
+            if ((notice != null || error != null) && state.firstVisibleItemIndex <= 1) state.scrollToItem(0)
+        }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = state,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {

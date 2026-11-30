@@ -259,11 +259,15 @@ data class SessionForm(
     }
 }
 
-enum class PlannerPage { SETUP, HOME, PLAN, DETAIL, FORM, PROGRESS, PREFERENCES }
+enum class PlannerPage {
+    SETUP, HOME, PLAN, DETAIL, FORM, PROGRESS, PREFERENCES,
+    PLAN_PREVIEW, SUBJECTS, SUBJECT, GOALS, GOAL_FORM, EXAMS, EXAM_FORM, NOTICES,
+}
 
 /**
- * The student's study planner (phase 1: manual planning). Every request is for the signed-in student only; the server
- * takes the student and college from the token.
+ * The student's study planner: manual planning (phase 1) plus suggested plans, topics, goals, exam dates and notices
+ * (phase 2). Every request is for the signed-in student only; the server takes the student and college from the token.
+ * Pages form a back stack, so Back always returns to the page the student came from.
  */
 class StudyPlannerViewModel(
     private val repo: StudyRepository,
@@ -275,8 +279,8 @@ class StudyPlannerViewModel(
     var planTab by mutableIntStateOf(0)
 
     var profile by mutableStateOf<StudyProfile?>(null); private set
+    var home by mutableStateOf<StudyHome?>(null); private set
     var today by mutableStateOf<StudyDay?>(null); private set
-    var week by mutableStateOf<StudyWeek?>(null); private set
     var progress by mutableStateOf<StudyProgress?>(null); private set
     var planDate by mutableStateOf(LocalDate.now()); private set
     var planDay by mutableStateOf<StudyDay?>(null); private set
@@ -301,8 +305,34 @@ class StudyPlannerViewModel(
     var error by mutableStateOf<String?>(null); private set
     var notice by mutableStateOf<String?>(null); private set
 
-    private var detailFrom = PlannerPage.HOME
-    private var formFrom = PlannerPage.HOME
+    /** Pages under the current one; Back returns to the last of them. */
+    private val history = ArrayList<PlannerPage>()
+
+    // ---- Phase 2 state ----
+
+    /** Shown on the home page right after first-time setup until the student makes a plan or skips. */
+    var offerFirstPlan by mutableStateOf(false); private set
+
+    var plan by mutableStateOf<StudyPlan?>(null); private set
+    var ticked by mutableStateOf<Set<Int>>(emptySet()); private set
+    /** Our message after STUDY_PLAN_CHANGED or STUDY_PLAN_USED; the preview then offers a new suggestion. */
+    var planStale by mutableStateOf<String?>(null); private set
+    private var planAsk: StudyPlanRequest? = null
+
+    var subjectList by mutableStateOf<List<StudySubjectTopics>?>(null); private set
+    var subjectTopics by mutableStateOf<StudySubjectTopics?>(null); private set
+    var newTopic by mutableStateOf("")
+    var topicProblem by mutableStateOf<String?>(null)
+
+    var goals by mutableStateOf<List<StudyGoal>?>(null); private set
+    var goalForm by mutableStateOf(GoalForm()); private set
+    var editingGoal by mutableStateOf<StudyGoal?>(null); private set
+
+    var exams by mutableStateOf<List<StudyExam>?>(null); private set
+    var examForm by mutableStateOf(ExamForm()); private set
+    var editingExam by mutableStateOf<StudyExam?>(null); private set
+
+    var notices by mutableStateOf<List<StudyNotice>?>(null); private set
 
     val subjects: List<StudySubject> get() = profile?.academic?.subjects.orEmpty()
     val setupDone: Boolean get() = profile?.preferences?.setupCompleted == true && profile?.academic?.enrolled == true
@@ -316,18 +346,23 @@ class StudyPlannerViewModel(
         loaded = true
         if (!p.academic.enrolled || p.preferences?.setupCompleted != true) startSetup(p)
         else {
-            if (page == PlannerPage.SETUP) page = PlannerPage.HOME
+            if (page == PlannerPage.SETUP) { history.clear(); page = PlannerPage.HOME }
             loadHomeNow()
         }
     }
 
     fun loadHome() = fetch { loadHomeNow() }
 
+    /** The planner home in one request: today, next session, exams, deadlines, subjects, goals, suggestions. */
     private suspend fun loadHomeNow() {
-        val date = LocalDate.now()
-        today = repo.day(auth(), date.toString())
-        week = repo.week(auth(), date.toString())
-        progress = repo.progress(auth())
+        val h = repo.home(auth())
+        home = h
+        today = h.today
+    }
+
+    /** A background refresh after a change that already worked; it never blocks buttons or shows an error. */
+    private fun refreshLater(block: suspend () -> Unit) {
+        viewModelScope.launch { quietly(block) }
     }
 
     fun loadPlanDay() = fetch {
@@ -350,20 +385,39 @@ class StudyPlannerViewModel(
         page == PlannerPage.PROGRESS -> loadProgress()
         page == PlannerPage.DETAIL -> refreshSelected()
         page == PlannerPage.HOME -> loadHome()
+        page == PlannerPage.PLAN_PREVIEW -> reloadPlan()
+        page == PlannerPage.SUBJECTS -> loadSubjects()
+        page == PlannerPage.SUBJECT -> loadSubject()
+        page == PlannerPage.GOALS -> loadGoals()
+        page == PlannerPage.EXAMS -> loadExams()
+        page == PlannerPage.NOTICES -> loadNotices()
         else -> load()
     }
 
     // ---- Navigation ----
 
+    /** Opens [to] on top of the current page (staying put when it is already open). */
+    private fun go(to: PlannerPage) {
+        if (page == to) return
+        history.add(page)
+        page = to
+    }
+
+    /** Returns to the page under the current one (the home page when there is none). */
+    private fun goBack() {
+        page = if (history.isEmpty()) PlannerPage.HOME else history.removeAt(history.lastIndex)
+    }
+
     private fun startSetup(p: StudyProfile) {
         prefsForm = p.preferences?.let { PreferencesForm.of(it) } ?: PreferencesForm()
         setupStep = 0
+        history.clear()
         page = PlannerPage.SETUP
     }
 
     fun openPlan(date: LocalDate = planDate, weekly: Boolean = false) {
         planTab = if (weekly) 1 else 0
-        page = PlannerPage.PLAN
+        go(PlannerPage.PLAN)
         if (weekly) showWeek(weekStartOf(date)) else showDay(date)
     }
 
@@ -380,40 +434,37 @@ class StudyPlannerViewModel(
         if (tab == 0) showDay(planDate) else showWeek(planWeekStart)
     }
 
-    fun openProgress() { page = PlannerPage.PROGRESS; loadProgress() }
+    fun openProgress() { go(PlannerPage.PROGRESS); loadProgress() }
 
     fun openPreferences() {
         prefsForm = profile?.preferences?.let { PreferencesForm.of(it) } ?: PreferencesForm()
         error = null; notice = null
-        page = PlannerPage.PREFERENCES
+        go(PlannerPage.PREFERENCES)
     }
 
     fun openDetail(session: StudySession) {
-        if (page != PlannerPage.DETAIL) detailFrom = page
         selected = session
         error = null; notice = null
-        page = PlannerPage.DETAIL
+        go(PlannerPage.DETAIL)
         refreshSelected()
     }
 
     fun openNew(date: LocalDate? = null) {
-        formFrom = page
         editing = null
         sessionForm = SessionForm.new(date ?: if (page == PlannerPage.PLAN && planTab == 0) planDate else LocalDate.now(),
             profile?.preferences)
         resetCheck()
         error = null; notice = null
-        page = PlannerPage.FORM
+        go(PlannerPage.FORM)
     }
 
     fun openEdit() {
         val s = selected ?: return
-        formFrom = PlannerPage.DETAIL
         editing = s
         sessionForm = SessionForm.of(s)
         resetCheck()
         error = null; notice = null
-        page = PlannerPage.FORM
+        go(PlannerPage.FORM)
     }
 
     /** Goes back one page; false means leave the planner. */
@@ -424,9 +475,19 @@ class StudyPlannerViewModel(
                 if (setupStep > 0 && profile?.academic?.enrolled == true) setupStep -= 1 else return false
             }
             PlannerPage.HOME -> return false
-            PlannerPage.PLAN, PlannerPage.PROGRESS, PlannerPage.PREFERENCES -> { notice = null; page = PlannerPage.HOME }
-            PlannerPage.DETAIL -> { notice = null; selected = null; page = detailFrom }
-            PlannerPage.FORM -> { notice = null; resetCheck(); page = formFrom }
+            else -> {
+                notice = null
+                when (page) {
+                    PlannerPage.DETAIL -> selected = null
+                    PlannerPage.FORM -> resetCheck()
+                    PlannerPage.PLAN_PREVIEW -> planStale = null
+                    PlannerPage.SUBJECT -> { newTopic = ""; topicProblem = null }
+                    PlannerPage.GOAL_FORM -> { editingGoal = null; formProblem = null }
+                    PlannerPage.EXAM_FORM -> { editingExam = null; formProblem = null }
+                    else -> formProblem = null
+                }
+                goBack()
+            }
         }
         return true
     }
@@ -443,7 +504,12 @@ class StudyPlannerViewModel(
             val p = repo.savePreferences(auth(), input)
             profile = p
             prefsForm = p.preferences?.let { PreferencesForm.of(it) } ?: prefsForm
-            page = PlannerPage.HOME
+            if (complete) {
+                // First-time setup: offer a first week plan on the home page (the student can skip it).
+                history.clear()
+                page = PlannerPage.HOME
+                offerFirstPlan = true
+            } else if (page == PlannerPage.PREFERENCES) goBack()
             quietly { loadHomeNow() }
         }
     }
@@ -491,10 +557,10 @@ class StudyPlannerViewModel(
             if (current != null) {
                 selected = saved
                 editing = null
-                page = PlannerPage.DETAIL
+                goBack()
             } else {
-                page = formFrom
-                if (formFrom == PlannerPage.PLAN) {
+                goBack()
+                if (page == PlannerPage.PLAN) {
                     parseStudyDate(saved.date)?.let { planDate = it; planWeekStart = weekStartOf(it) }
                     planDay = null; planWeek = null
                     if (planTab == 0) planDay = repo.day(auth(), planDate.toString())
@@ -514,7 +580,11 @@ class StudyPlannerViewModel(
                 val fresh = repo.session(auth(), s.id)
                 if (selected?.id == fresh.id) selected = fresh
             } catch (e: StudyFailure) {
-                if (e.status == 404) { selected = null; page = detailFrom; quietly { reloadViews() } }
+                if (e.status == 404) {
+                    selected = null
+                    if (page == PlannerPage.DETAIL) goBack()
+                    quietly { reloadViews() }
+                }
                 throw e
             }
         }
@@ -538,19 +608,310 @@ class StudyPlannerViewModel(
         action("Session deleted.") {
             repo.delete(auth(), s.id)
             selected = null
-            page = detailFrom
+            if (page == PlannerPage.DETAIL) goBack()
             quietly { reloadViews() }
         }
     }
 
     /** Reloads whatever the student has already looked at, so every page shows the same numbers. */
     private suspend fun reloadViews() {
-        val date = LocalDate.now()
-        today = repo.day(auth(), date.toString())
-        week = repo.week(auth(), date.toString())
-        progress = repo.progress(auth())
+        loadHomeNow()
+        if (progress != null) progress = repo.progress(auth())
         if (planDay != null) planDay = repo.day(auth(), planDate.toString())
         if (planWeek != null) planWeek = repo.week(auth(), planWeekStart.toString())
+        // Exam cards show study time planned and completed for their subject.
+        if (exams != null) exams = repo.exams(auth())
+    }
+
+    // ---- Suggested plans ----
+
+    /** Asks the server for a suggestion and opens its preview. Nothing is saved until the student accepts it. */
+    fun makePlan(kind: String, examId: Long? = null, from: String? = null) {
+        val ask = StudyPlanRequest(kind, examId, from)
+        action {
+            val made = repo.makePlan(auth(), kind, examId, from)
+            planAsk = ask
+            showPlan(made)
+            if (kind == "WEEK") offerFirstPlan = false
+            go(PlannerPage.PLAN_PREVIEW)
+            refreshLater { loadHomeNow() }
+        }
+    }
+
+    fun makeFirstPlan() = makePlan("WEEK")
+
+    fun skipFirstPlan() { offerFirstPlan = false }
+
+    /** "Make a new suggestion" after the old one changed, was used or expired: same kind and exam. */
+    fun remakePlan() {
+        val ask = planAsk ?: plan?.let { StudyPlanRequest(it.kind, it.examId) } ?: return
+        makePlan(ask.kind, ask.examId, ask.from)
+    }
+
+    /** Opens a suggestion that is already waiting (from the home page). */
+    fun openWaitingPlan(p: StudyPlan) {
+        planAsk = StudyPlanRequest(p.kind, p.examId)
+        showPlan(p)
+        error = null; notice = null
+        go(PlannerPage.PLAN_PREVIEW)
+        reloadPlan()
+    }
+
+    private fun showPlan(p: StudyPlan) {
+        plan = p
+        ticked = if (p.status == "PENDING") p.items.map { it.itemNo }.toSet() else emptySet()
+        planStale = null
+    }
+
+    fun reloadPlan() {
+        val id = plan?.id ?: return
+        fetch {
+            val fresh = repo.plan(auth(), id)
+            if (plan?.id == id) {
+                val keep = ticked
+                plan = fresh
+                val numbers = fresh.items.map { it.itemNo }.toSet()
+                ticked = if (fresh.status == "PENDING") keep.intersect(numbers) else emptySet()
+            }
+        }
+    }
+
+    fun toggleItem(itemNo: Int) {
+        ticked = if (itemNo in ticked) ticked - itemNo else ticked + itemNo
+    }
+
+    /** Saves the ticked items as sessions, then shows them on My plan (weekly view). */
+    fun acceptPlan() {
+        val p = plan ?: return
+        val chosen = tickedItemNos(p.items, ticked)
+        if (chosen.isEmpty() || p.status != "PENDING") return
+        act {
+            val result = repo.acceptPlan(auth(), p.id, chosen)
+            plan = result.plan
+            ticked = emptySet()
+            planStale = null
+            val first = result.sessions.mapNotNull { parseStudyDate(it.date) }.minOrNull() ?: parseStudyDate(p.from) ?: LocalDate.now()
+            // The preview is replaced by My plan (or returns to it when the student came from there).
+            if (history.lastOrNull() == PlannerPage.PLAN) history.removeAt(history.lastIndex)
+            page = PlannerPage.PLAN
+            planTab = 1
+            planDate = first
+            planDay = null
+            planWeekStart = weekStartOf(first)
+            planWeek = null
+            quietly {
+                planWeek = repo.week(auth(), planWeekStart.toString())
+                reloadViews()
+            }
+            sessionsAddedText(result.sessions.size)
+        }
+    }
+
+    fun discardPlan() {
+        val p = plan ?: return
+        action("Suggestion discarded.") {
+            plan = repo.discardPlan(auth(), p.id)
+            ticked = emptySet()
+            planStale = null
+            if (page == PlannerPage.PLAN_PREVIEW) goBack()
+            refreshLater { loadHomeNow() }
+        }
+    }
+
+    // ---- Subjects and topics ----
+
+    fun openSubjects() {
+        error = null; notice = null
+        go(PlannerPage.SUBJECTS)
+        loadSubjects()
+    }
+
+    fun loadSubjects() = fetch { subjectList = repo.subjects(auth()) }
+
+    fun openSubject(s: StudySubjectTopics) {
+        subjectTopics = s
+        newTopic = ""; topicProblem = null
+        error = null; notice = null
+        go(PlannerPage.SUBJECT)
+        loadSubject()
+    }
+
+    fun loadSubject() {
+        val id = subjectTopics?.subject?.id ?: return
+        fetch {
+            val fresh = repo.subject(auth(), id)
+            if (subjectTopics?.subject?.id == id) showSubject(fresh)
+        }
+    }
+
+    private fun showSubject(s: StudySubjectTopics) {
+        subjectTopics = s
+        subjectList = subjectList?.map { if (it.subject.id == s.subject.id) s else it }
+    }
+
+    fun markTopic(t: StudyTopic) {
+        action(if (t.done) "Marked as not done." else "Marked as done.") {
+            showSubject(repo.markTopic(auth(), t, !t.done))
+            refreshLater { loadHomeNow() }
+        }
+    }
+
+    fun addTopic() {
+        val s = subjectTopics ?: return
+        val problem = topicTitleProblem(newTopic)
+        topicProblem = problem
+        if (problem != null) return
+        val title = newTopic.trim()
+        action("Topic added.") {
+            showSubject(repo.addTopic(auth(), s.subject.id, title))
+            newTopic = ""
+            refreshLater { loadHomeNow() }
+        }
+    }
+
+    fun renameTopic(t: StudyTopic, title: String) {
+        val id = t.id ?: return
+        if (!topicIsOwn(t) || topicTitleProblem(title) != null) return
+        action("Topic renamed.") { showSubject(repo.renameTopic(auth(), id, title, t.version)) }
+    }
+
+    fun deleteTopic(t: StudyTopic) {
+        val id = t.id ?: return
+        if (!topicIsOwn(t)) return
+        action("Topic deleted.") {
+            showSubject(repo.deleteTopic(auth(), id))
+            refreshLater { loadHomeNow() }
+        }
+    }
+
+    // ---- Goals ----
+
+    fun openGoals() {
+        error = null; notice = null
+        go(PlannerPage.GOALS)
+        loadGoals()
+    }
+
+    fun loadGoals() = fetch { goals = repo.goals(auth()) }
+
+    fun openGoalForm(g: StudyGoal? = null) {
+        editingGoal = g
+        goalForm = g?.let { GoalForm.of(it) } ?: GoalForm()
+        formProblem = null
+        error = null; notice = null
+        go(PlannerPage.GOAL_FORM)
+    }
+
+    fun updateGoalForm(form: GoalForm) { goalForm = form; formProblem = null }
+
+    fun saveGoal() {
+        val current = editingGoal
+        val today = LocalDate.now()
+        val problem = goalForm.problem(today, current?.targetDate)
+        formProblem = problem
+        if (problem != null) return
+        val input = goalForm.toInput(current?.version, today, current?.targetDate) ?: return
+        action(if (current == null) "Goal added." else "Goal saved.") {
+            val saved = if (current == null) repo.createGoal(auth(), input) else repo.updateGoal(auth(), current.id, input)
+            goals = goals?.let { list -> if (list.any { it.id == saved.id }) list.map { if (it.id == saved.id) saved else it } else list + saved }
+            editingGoal = null
+            if (page == PlannerPage.GOAL_FORM) goBack()
+            refreshLater { goals = repo.goals(auth()); loadHomeNow() }
+        }
+    }
+
+    fun markGoal(g: StudyGoal) {
+        val done = g.status != "DONE"
+        action(if (done) "Goal marked as done." else "Goal opened again.") {
+            val saved = repo.markGoal(auth(), g.id, done)
+            goals = goals?.map { if (it.id == saved.id) saved else it }
+            refreshLater { goals = repo.goals(auth()); loadHomeNow() }
+        }
+    }
+
+    fun deleteGoal(g: StudyGoal) {
+        action("Goal deleted.") {
+            repo.deleteGoal(auth(), g.id)
+            goals = goals?.filterNot { it.id == g.id }
+            if (page == PlannerPage.GOAL_FORM) { editingGoal = null; goBack() }
+            refreshLater { loadHomeNow() }
+        }
+    }
+
+    // ---- Exam dates ----
+
+    fun openExams() {
+        error = null; notice = null
+        go(PlannerPage.EXAMS)
+        loadExams()
+    }
+
+    fun loadExams() = fetch { exams = repo.exams(auth()) }
+
+    fun openExamForm(e: StudyExam? = null) {
+        editingExam = e
+        examForm = e?.let { ExamForm.of(it) } ?: ExamForm()
+        formProblem = null
+        error = null; notice = null
+        go(PlannerPage.EXAM_FORM)
+    }
+
+    fun updateExamForm(form: ExamForm) { examForm = form; formProblem = null }
+
+    fun saveExam() {
+        val current = editingExam
+        val today = LocalDate.now()
+        val problem = examForm.problem(today)
+        formProblem = problem
+        if (problem != null) return
+        val input = examForm.toInput(current?.version, today) ?: return
+        action(if (current == null) "Exam date added." else "Exam date saved.") {
+            val saved = if (current == null) repo.createExam(auth(), input) else repo.updateExam(auth(), current.id, input)
+            exams = exams?.let { list -> if (list.any { it.id == saved.id }) list.map { if (it.id == saved.id) saved else it } else list + saved }
+            editingExam = null
+            if (page == PlannerPage.EXAM_FORM) goBack()
+            refreshLater { exams = repo.exams(auth()); loadHomeNow() }
+        }
+    }
+
+    fun deleteExam(e: StudyExam) {
+        action("Exam date deleted.") {
+            repo.deleteExam(auth(), e.id)
+            exams = exams?.filterNot { it.id == e.id }
+            if (page == PlannerPage.EXAM_FORM) { editingExam = null; goBack() }
+            refreshLater { loadHomeNow() }
+        }
+    }
+
+    fun makeRevisionPlan(e: StudyExam) {
+        if (canPlanRevision(e)) makePlan("REVISION", examId = e.id)
+    }
+
+    // ---- Notices ----
+
+    fun openNotices() {
+        error = null; notice = null
+        go(PlannerPage.NOTICES)
+        loadNotices()
+    }
+
+    fun loadNotices() = fetch { notices = repo.notices(auth()) }
+
+    fun readNotice(n: StudyNotice) {
+        if (n.read) return
+        action {
+            repo.readNotice(auth(), n.id)
+            notices = notices?.map { if (it.id == n.id) it.copy(read = true) else it }
+            refreshLater { loadHomeNow() }
+        }
+    }
+
+    fun readAllNotices() {
+        action("All notices marked as read.") {
+            repo.readAllNotices(auth())
+            notices = notices?.map { it.copy(read = true) }
+            refreshLater { notices = repo.notices(auth()); loadHomeNow() }
+        }
     }
 
     /** A follow-up refresh after a change that already worked; its failure is not shown as the change failing. */
@@ -582,15 +943,17 @@ class StudyPlannerViewModel(
         }
     }
 
-    private fun action(success: String? = null, block: suspend () -> Unit) {
+    private fun action(success: String? = null, block: suspend () -> Unit) = act { block(); success }
+
+    /** One change at a time; the block returns the confirmation to show (or null). */
+    private fun act(block: suspend () -> String?) {
         if (busy) return
         busy = true
         error = null
         notice = null
         viewModelScope.launch {
             try {
-                block()
-                notice = success
+                notice = block()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -604,10 +967,22 @@ class StudyPlannerViewModel(
     private fun fail(e: Exception) {
         val failure = e as? StudyFailure
         if (failure != null && (failure.status == 401 || failure.status == 403)) {
-            profile = null; today = null; week = null; progress = null; planDay = null; planWeek = null; selected = null
+            profile = null; home = null; today = null; progress = null; planDay = null; planWeek = null; selected = null
+            plan = null; subjectList = null; subjectTopics = null; goals = null; exams = null; notices = null
             lost(failure.status)
         }
         when (failure?.code) {
+            // The suggestion can't be used any more: say why on the preview and offer a new one.
+            "STUDY_PLAN_CHANGED", "STUDY_PLAN_USED" -> if (page == PlannerPage.PLAN_PREVIEW) {
+                planStale = failure?.message
+                viewModelScope.launch {
+                    quietly {
+                        plan?.let { p -> repo.plan(auth(), p.id).also { fresh -> if (plan?.id == fresh.id) plan = fresh } }
+                        loadHomeNow()
+                    }
+                }
+                return
+            }
             // Not an error: the student only needs to confirm a time outside their study hours.
             "STUDY_OUTSIDE_HOURS" -> { askKeep = true; return }
             "STUDY_SETUP_REQUIRED", "STUDY_NOT_ENROLLED" -> viewModelScope.launch {
@@ -634,6 +1009,20 @@ class StudyPlannerViewModel(
                 selected = fresh
                 resetCheck()
             }
+            // Keep what was typed; the next save carries the latest version.
+            PlannerPage.GOAL_FORM -> editingGoal?.let { g ->
+                val list = repo.goals(auth())
+                goals = list
+                editingGoal = list.firstOrNull { it.id == g.id } ?: g
+            }
+            PlannerPage.EXAM_FORM -> editingExam?.let { e ->
+                val list = repo.exams(auth())
+                exams = list
+                editingExam = list.firstOrNull { it.id == e.id } ?: e
+            }
+            PlannerPage.SUBJECT -> subjectTopics?.let { s -> showSubject(repo.subject(auth(), s.subject.id)) }
+            PlannerPage.GOALS -> goals = repo.goals(auth())
+            PlannerPage.EXAMS -> exams = repo.exams(auth())
             else -> {
                 selected?.let { s -> selected = repo.session(auth(), s.id) }
                 reloadViews()

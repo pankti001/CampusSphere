@@ -33,13 +33,13 @@ final class StudyRules {
         return warnings;
     }
 
-    /** Times that can't be used at all; returns why, or nothing when the time is fine. */
     /** After the semester's last day students may still revise (for example for exams), so this only needs their OK. */
     static List<String> semesterWarnings(LocalDate date, LocalDate lastDay) {
         return lastDay != null && date.isAfter(lastDay)
                 ? List.of("This is after your semester ends (" + lastDay + ").") : List.of();
     }
 
+    /** Times that can't be used at all; returns why, or nothing when the time is fine. */
     static List<String> timeProblems(LocalDate date, Span span, ZonedDateTime now) {
         var problems = new ArrayList<String>();
         if (!span.end().isAfter(span.start())) problems.add("The end time must be after the start time.");

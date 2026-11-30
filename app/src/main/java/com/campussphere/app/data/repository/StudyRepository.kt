@@ -22,6 +22,8 @@ fun studyErrorMessage(status: Int, code: String?): String = when (code) {
     "STUDY_OUTSIDE_HOURS" -> "That time is outside your study hours or after your semester ends."
     "STUDY_STALE" -> "This changed since you opened it. The latest version is loaded, so check it and try again."
     "STUDY_STATE_CONFLICT" -> "This can't be done in its current state. Refresh and try again."
+    "STUDY_PLAN_CHANGED" -> "Your plan changed since this suggestion was made. Make a new suggestion."
+    "STUDY_PLAN_USED" -> "This suggestion was already used, discarded or has expired. Make a new one."
     else -> when (status) {
         401 -> "Your session expired. Sign in again."
         403 -> "You do not have permission for this."
@@ -50,6 +52,57 @@ class StudyRepository(private val api: StudyApi) {
     /** actualMinutes is only sent when completing. */
     suspend fun changeStatus(auth: String, id: Long, action: String, actualMinutes: Int? = null) =
         call { api.status(auth, id, StudyStatusChange(action, actualMinutes.takeIf { action == "COMPLETE" })) }
+
+    // ---- Phase 2 ----
+
+    suspend fun home(auth: String) = call { api.home(auth) }
+
+    /** A suggestion only; nothing is saved until it is accepted. examId goes only with REVISION, from only with WEEK. */
+    suspend fun makePlan(auth: String, kind: String, examId: Long? = null, from: String? = null) =
+        call { api.makePlan(auth, StudyPlanRequest(kind, examId.takeIf { kind == "REVISION" }, from.takeIf { kind == "WEEK" })) }
+    suspend fun plans(auth: String) = call { api.plans(auth) }
+    suspend fun plan(auth: String, id: Long) = call { api.plan(auth, id) }
+
+    /** Accepts the ticked items; null accepts them all. */
+    suspend fun acceptPlan(auth: String, id: Long, itemNos: List<Int>?) =
+        call { api.acceptPlan(auth, id, StudyPlanAccept(itemNos?.distinct()?.sorted())) }
+    suspend fun discardPlan(auth: String, id: Long) = call { api.discardPlan(auth, id) }
+
+    suspend fun subjects(auth: String) = call { api.subjects(auth) }
+    suspend fun subject(auth: String, id: Long) = call { api.subject(auth, id) }
+    suspend fun addTopic(auth: String, subjectId: Long, title: String) =
+        call { api.addTopic(auth, StudyTopicInput(subjectId = subjectId, title = title.trim())) }
+    suspend fun renameTopic(auth: String, id: Long, title: String, version: Int) =
+        call { api.renameTopic(auth, id, StudyTopicInput(title = title.trim(), version = version)) }
+    suspend fun deleteTopic(auth: String, id: Long) = call { api.deleteTopic(auth, id) }
+
+    /** Syllabus units are marked through the syllabus path, the student's own topics through their id. */
+    suspend fun markTopic(auth: String, topic: StudyTopic, done: Boolean): StudySubjectTopics {
+        val version = topic.syllabusVersionId
+        val unit = topic.unitNumber
+        val id = topic.id
+        return when {
+            topic.source == "SYLLABUS" && version != null && unit != null ->
+                call { api.unitDone(auth, version, unit, StudyDone(done)) }
+            id != null -> call { api.topicDone(auth, id, StudyDone(done)) }
+            else -> throw StudyFailure(404, studyErrorMessage(404, "STUDY_NOT_FOUND"), "STUDY_NOT_FOUND")
+        }
+    }
+
+    suspend fun goals(auth: String) = call { api.goals(auth) }
+    suspend fun createGoal(auth: String, input: StudyGoalInput) = call { api.createGoal(auth, input.copy(version = null)) }
+    suspend fun updateGoal(auth: String, id: Long, input: StudyGoalInput) = call { api.updateGoal(auth, id, input) }
+    suspend fun markGoal(auth: String, id: Long, done: Boolean) = call { api.goalDone(auth, id, StudyDone(done)) }
+    suspend fun deleteGoal(auth: String, id: Long) { call { api.deleteGoal(auth, id) } }
+
+    suspend fun exams(auth: String) = call { api.exams(auth) }
+    suspend fun createExam(auth: String, input: StudyExamInput) = call { api.createExam(auth, input.copy(version = null)) }
+    suspend fun updateExam(auth: String, id: Long, input: StudyExamInput) = call { api.updateExam(auth, id, input) }
+    suspend fun deleteExam(auth: String, id: Long) { call { api.deleteExam(auth, id) } }
+
+    suspend fun notices(auth: String) = call { api.notices(auth) }
+    suspend fun readNotice(auth: String, id: Long) { call { api.readNotice(auth, id) } }
+    suspend fun readAllNotices(auth: String) { call { api.readAllNotices(auth) } }
 
     private suspend fun <T> call(block: suspend () -> Response<T>): T {
         val response = try {

@@ -37,6 +37,8 @@ public enum ApiError {
     STUDY_OUTSIDE_HOURS(HttpStatus.CONFLICT, "That time is outside your study hours or after your semester ends. Confirm to keep it anyway."),
     STUDY_STALE(HttpStatus.CONFLICT, "This changed since you opened it. Refresh and try again."),
     STUDY_STATE_CONFLICT(HttpStatus.CONFLICT, "This can't be done in its current state. Refresh and try again."),
+    STUDY_PLAN_CHANGED(HttpStatus.CONFLICT, "Your plan changed since this suggestion was made. Make a new suggestion."),
+    STUDY_PLAN_USED(HttpStatus.CONFLICT, "This suggestion was already used, discarded or has expired. Make a new one."),
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "The syllabus, question paper or subject is not available."),
     RESOURCE_INVALID(HttpStatus.BAD_REQUEST, "Check the syllabus or question paper details and try again."),
     RESOURCE_FILE_INVALID(HttpStatus.BAD_REQUEST, "Upload a PDF file up to 10 MB."),

@@ -55,12 +55,87 @@ data class StudyWeek(val start: String, val weeklyTargetMinutes: Int, val planne
 
 data class StudyWeekTotal(val start: String, val plannedMinutes: Int, val completedMinutes: Int)
 
+/** Days with a completed session in the last [ofDays] days, and how many days in a row up to today. */
+data class StudyConsistency(val daysStudied: Int, val ofDays: Int, val streakDays: Int)
+data class StudyGoalCount(val done: Int, val open: Int)
+
 data class StudyProgress(val weekStart: String, val weeklyTargetMinutes: Int, val plannedMinutes: Int, val completedMinutes: Int,
                          val sessionsByStatus: Map<String, Int>, val bySubject: List<StudySubjectMinutes>,
-                         val recentWeeks: List<StudyWeekTotal>)
+                         val recentWeeks: List<StudyWeekTotal>, val consistency: StudyConsistency? = null,
+                         val goals: StudyGoalCount? = null)
 
 /** action is START, COMPLETE, MISS or CANCEL; actualMinutes only for COMPLETE. */
 data class StudyStatusChange(val action: String, val actualMinutes: Int?)
+
+// ---- Phase 2: home, suggested plans, topics, goals, exam dates and notices ----
+
+/** dueAt is an ISO date-time with offset. */
+data class StudyDeadline(val assignmentId: Long, val subjectId: Long, val subjectCode: String, val title: String,
+                         val dueAt: String)
+
+data class StudySubjectProgress(val subjectId: Long, val code: String, val name: String, val topicsDone: Int,
+                                val topicsTotal: Int, val plannedMinutes: Int, val completedMinutes: Int)
+
+/** action is WEEK, RESCHEDULE, REVISION (with examId) or null when there is nothing to tap. */
+data class StudySuggestion(val text: String, val action: String?, val examId: Long?)
+
+data class StudyHome(val today: StudyDay, val next: StudySession?, val exams: List<StudyExam>,
+                     val deadlines: List<StudyDeadline>, val subjects: List<StudySubjectProgress>, val goals: List<StudyGoal>,
+                     val missedRecently: Int, val waitingPlans: List<StudyPlan>, val unreadNotices: Int,
+                     val weekPlannedMinutes: Int, val weekCompletedMinutes: Int, val weeklyTargetMinutes: Int,
+                     val suggestions: List<StudySuggestion>)
+
+data class StudyPlanItem(val itemNo: Int, val subjectId: Long, val subjectCode: String, val subject: String,
+                         val topic: String?, val date: String, val start: String, val end: String, val minutes: Int,
+                         val reason: String?, val replacesSessionId: Long?, val sessionId: Long?, val warnings: List<String>?)
+
+/** A suggested plan; nothing is saved until it is accepted. status is PENDING, ACCEPTED, DISCARDED or EXPIRED. */
+data class StudyPlan(val id: Long, val kind: String, val status: String, val from: String, val to: String, val examId: Long?,
+                     val notes: List<String>?, val expiresAt: String?, val totalMinutes: Int, val items: List<StudyPlanItem>)
+
+/** examId only for REVISION; from (yyyy-MM-dd) only for WEEK and optional. */
+data class StudyPlanRequest(val kind: String, val examId: Long? = null, val from: String? = null)
+
+/** The item numbers to accept; null (left out) accepts them all. */
+data class StudyPlanAccept(val itemNos: List<Int>?)
+
+data class StudyAccepted(val plan: StudyPlan, val sessions: List<StudySession>)
+
+/**
+ * source is SYLLABUS (a unit of the published syllabus) or STUDENT (added by the student). id is null for a syllabus
+ * unit never marked.
+ */
+data class StudyTopic(val id: Long?, val key: String, val title: String, val source: String, val syllabusVersionId: Long?,
+                      val unitNumber: Int?, val details: String?, val done: Boolean, val completedAt: String?, val version: Int)
+
+data class StudySubjectTopics(val subject: StudySubject, val syllabus: String?, val topics: List<StudyTopic>, val done: Int,
+                              val total: Int)
+
+/** New topic: subjectId + title. Rename: title + version (subjectId left out). */
+data class StudyTopicInput(val subjectId: Long? = null, val title: String, val version: Int? = null)
+
+data class StudyDone(val done: Boolean)
+
+data class StudyGoal(val id: Long, val subjectId: Long?, val subjectCode: String?, val subject: String?, val title: String,
+                     val details: String?, val targetDate: String?, val targetMinutes: Int?, val status: String,
+                     val completedAt: String?, val overdue: Boolean, val version: Int)
+
+/** version only when editing; null (left out) when creating. */
+data class StudyGoalInput(val subjectId: Long?, val title: String, val details: String, val targetDate: String?,
+                          val targetMinutes: Int?, val version: Int?)
+
+/** An exam date the student entered themselves; [label] says it is not official. */
+data class StudyExam(val id: Long, val subjectId: Long, val subjectCode: String, val subject: String, val title: String,
+                     val date: String, val daysLeft: Long, val targetMinutes: Int?, val notes: String?, val source: String?,
+                     val label: String, val topicsDone: Int, val topicsTotal: Int, val plannedMinutes: Int,
+                     val completedMinutes: Int, val version: Int)
+
+/** version only when editing; null (left out) when creating. */
+data class StudyExamInput(val subjectId: Long, val title: String, val date: String, val targetMinutes: Int?, val notes: String,
+                          val version: Int?)
+
+data class StudyNotice(val id: Long, val kind: String, val title: String, val body: String, val sessionId: Long?,
+                       val examId: Long?, val goalId: Long?, val createdAt: String, val read: Boolean)
 
 interface StudyApi {
     @GET("api/student/study/profile")
@@ -98,4 +173,87 @@ interface StudyApi {
     @POST("api/student/study/sessions/{id}/status")
     suspend fun status(@Header("Authorization") auth: String, @Path("id") id: Long,
                        @Body change: StudyStatusChange): Response<StudySession>
+
+    // ---- Phase 2 ----
+
+    @GET("api/student/study/home")
+    suspend fun home(@Header("Authorization") auth: String): Response<StudyHome>
+
+    @POST("api/student/study/plans")
+    suspend fun makePlan(@Header("Authorization") auth: String, @Body request: StudyPlanRequest): Response<StudyPlan>
+
+    @GET("api/student/study/plans")
+    suspend fun plans(@Header("Authorization") auth: String): Response<List<StudyPlan>>
+
+    @GET("api/student/study/plans/{id}")
+    suspend fun plan(@Header("Authorization") auth: String, @Path("id") id: Long): Response<StudyPlan>
+
+    @POST("api/student/study/plans/{id}/accept")
+    suspend fun acceptPlan(@Header("Authorization") auth: String, @Path("id") id: Long,
+                           @Body accept: StudyPlanAccept): Response<StudyAccepted>
+
+    @POST("api/student/study/plans/{id}/discard")
+    suspend fun discardPlan(@Header("Authorization") auth: String, @Path("id") id: Long): Response<StudyPlan>
+
+    @GET("api/student/study/subjects")
+    suspend fun subjects(@Header("Authorization") auth: String): Response<List<StudySubjectTopics>>
+
+    @GET("api/student/study/subjects/{id}")
+    suspend fun subject(@Header("Authorization") auth: String, @Path("id") id: Long): Response<StudySubjectTopics>
+
+    @POST("api/student/study/topics")
+    suspend fun addTopic(@Header("Authorization") auth: String, @Body input: StudyTopicInput): Response<StudySubjectTopics>
+
+    @PUT("api/student/study/topics/{id}")
+    suspend fun renameTopic(@Header("Authorization") auth: String, @Path("id") id: Long,
+                            @Body input: StudyTopicInput): Response<StudySubjectTopics>
+
+    @DELETE("api/student/study/topics/{id}")
+    suspend fun deleteTopic(@Header("Authorization") auth: String, @Path("id") id: Long): Response<StudySubjectTopics>
+
+    @POST("api/student/study/topics/{id}/done")
+    suspend fun topicDone(@Header("Authorization") auth: String, @Path("id") id: Long,
+                          @Body done: StudyDone): Response<StudySubjectTopics>
+
+    @POST("api/student/study/syllabus/{versionId}/units/{unit}/done")
+    suspend fun unitDone(@Header("Authorization") auth: String, @Path("versionId") versionId: Long, @Path("unit") unit: Int,
+                         @Body done: StudyDone): Response<StudySubjectTopics>
+
+    @GET("api/student/study/goals")
+    suspend fun goals(@Header("Authorization") auth: String): Response<List<StudyGoal>>
+
+    @POST("api/student/study/goals")
+    suspend fun createGoal(@Header("Authorization") auth: String, @Body input: StudyGoalInput): Response<StudyGoal>
+
+    @PUT("api/student/study/goals/{id}")
+    suspend fun updateGoal(@Header("Authorization") auth: String, @Path("id") id: Long,
+                           @Body input: StudyGoalInput): Response<StudyGoal>
+
+    @POST("api/student/study/goals/{id}/done")
+    suspend fun goalDone(@Header("Authorization") auth: String, @Path("id") id: Long, @Body done: StudyDone): Response<StudyGoal>
+
+    @DELETE("api/student/study/goals/{id}")
+    suspend fun deleteGoal(@Header("Authorization") auth: String, @Path("id") id: Long): Response<Unit>
+
+    @GET("api/student/study/exams")
+    suspend fun exams(@Header("Authorization") auth: String): Response<List<StudyExam>>
+
+    @POST("api/student/study/exams")
+    suspend fun createExam(@Header("Authorization") auth: String, @Body input: StudyExamInput): Response<StudyExam>
+
+    @PUT("api/student/study/exams/{id}")
+    suspend fun updateExam(@Header("Authorization") auth: String, @Path("id") id: Long,
+                           @Body input: StudyExamInput): Response<StudyExam>
+
+    @DELETE("api/student/study/exams/{id}")
+    suspend fun deleteExam(@Header("Authorization") auth: String, @Path("id") id: Long): Response<Unit>
+
+    @GET("api/student/study/notifications")
+    suspend fun notices(@Header("Authorization") auth: String): Response<List<StudyNotice>>
+
+    @POST("api/student/study/notifications/{id}/read")
+    suspend fun readNotice(@Header("Authorization") auth: String, @Path("id") id: Long): Response<Unit>
+
+    @POST("api/student/study/notifications/read-all")
+    suspend fun readAllNotices(@Header("Authorization") auth: String): Response<Unit>
 }
