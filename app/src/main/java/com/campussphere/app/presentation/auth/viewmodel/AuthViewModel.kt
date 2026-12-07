@@ -34,6 +34,23 @@ internal fun silentRefreshOutcome(result: Result<AuthorizedAccount>): SilentRefr
     return if (error == AuthError.INVALID_AUTHENTICATION) SilentRefresh.SignOut else SilentRefresh.Keep
 }
 
+/**
+ * The sign-in this app process uses now. Every window shares it, so when one window signs out (or signs in as
+ * someone else), any other window still holding the old sign-in notices it when it comes back to the front.
+ * With "Remember me" off nothing is saved on the phone, so this in-memory value is the only shared record.
+ */
+class ActiveSession {
+    @Volatile var token: String? = null
+
+    companion object {
+        val shared = ActiveSession()
+    }
+}
+
+/** True when a window still shows an account whose sign-in the app no longer uses. */
+internal fun isStaleWindow(windowToken: String?, activeToken: String?): Boolean =
+    windowToken != null && windowToken != activeToken
+
 data class AuthUiState(
     val route: AuthRoute = AuthRoute.RESTORING,
     val isLoading: Boolean = false,
@@ -49,7 +66,8 @@ data class AuthUiState(
 
 class AuthViewModel(
     private val authRepository: AuthRepository,
-    private val sessionStore: SessionStore
+    private val sessionStore: SessionStore,
+    private val activeSession: ActiveSession = ActiveSession.shared
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState = _uiState.asStateFlow()
@@ -98,6 +116,7 @@ class AuthViewModel(
             val newToken = authRepository.login(request).getOrThrow()
             if (rememberMe) sessionStore.save(newToken)
             token = newToken
+            activeSession.token = newToken
             checkStatus(newToken)
         }
     }
@@ -111,6 +130,13 @@ class AuthViewModel(
     fun refreshIfSignedIn() {
         val state = _uiState.value
         val current = token
+        if (state.route == AuthRoute.ACCOUNT && !state.isLoading && isStaleWindow(current, activeSession.token)) {
+            // Another window signed out or signed in as someone else: this window must not keep showing the old
+            // account. It goes to sign-in without touching the saved session, which belongs to the other sign-in.
+            token = null
+            _uiState.value = AuthUiState(route = AuthRoute.LOGIN)
+            return
+        }
         if (state.route != AuthRoute.ACCOUNT || state.isLoading || current == null || silentCheck?.isActive == true) return
         silentCheck = viewModelScope.launch {
             val outcome = try {
@@ -185,6 +211,7 @@ class AuthViewModel(
         _uiState.value = AuthUiState(route = AuthRoute.RESTORING, isLoading = true)
         val saved = sessionStore.load()
         token = saved
+        if (saved != null) activeSession.token = saved
         if (saved == null) {
             _uiState.value = AuthUiState(route = AuthRoute.ONBOARDING)
         } else {
@@ -204,9 +231,14 @@ class AuthViewModel(
     }
 
     private suspend fun clearSession(error: AuthError? = null) {
+        // A stale window only leaves; it must not delete the saved session or end the sign-in another window uses.
+        val ownsActive = !isStaleWindow(token, activeSession.token ?: token)
         token = null
         _uiState.value = AuthUiState(route = AuthRoute.CLEAR_SESSION, isLoading = true)
-        sessionStore.clear()
+        if (ownsActive) {
+            activeSession.token = null
+            sessionStore.clear()
+        }
         _uiState.value = AuthUiState(route = AuthRoute.LOGIN, error = error)
     }
 

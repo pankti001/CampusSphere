@@ -142,7 +142,8 @@ fun FacultyHomeScreen(vmFactory: () -> FacultyHomeViewModel, unreadNotifications
                     lessons.isEmpty() -> Muted("No lessons today.")
                     else -> lessons.forEach { slot ->
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("${slot.start}–${slot.end}", Modifier.width(96.dp), style = MaterialTheme.typography.labelLarge,
+                            Text("${com.campussphere.app.presentation.timetable.hhmm(slot.start)}–" +
+                                com.campussphere.app.presentation.timetable.hhmm(slot.end), Modifier.width(96.dp), style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary)
                             Text(listOfNotNull(slot.subject, slot.classroomCode?.let { "room $it" }).joinToString(" · "),
                                 style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
