@@ -50,7 +50,29 @@ class PlatformRepositoryTest {
         assertEquals(listOf("create", "edit", "status", "invite", "revoke"), api.writes)
     }
 
+    @Test
+    fun addsACollegeWithItsAdminInOneCallAndReportsAUsedEmail() = runBlocking {
+        val api = FakeApi()
+        val repository = PlatformRepository(api)
+        val created = repository.createWithAdmin("Bearer fixture",
+            NewCollegeWithAdmin(" Synthetic ", " SYN ", " Rep ", " rep@example.invalid ", " pass with spaces "))
+        assertTrue(created.college.active)
+        assertEquals(NewCollegeWithAdmin("Synthetic", "SYN", "Rep", "rep@example.invalid", " pass with spaces "), api.withAdmin)
+        assertEquals("NewCollegeWithAdmin[redacted]", api.withAdmin.toString())
+        api.failure = 409
+        val failure = runCatching { repository.createWithAdmin("Bearer fixture", NewCollegeWithAdmin("S", "S", "R", "r@e.invalid", "x".repeat(12))) }
+            .exceptionOrNull() as PlatformFailure
+        assertEquals("An account already uses this email. Nothing was created.", failure.message)
+    }
+
     private class FakeApi : PlatformApi {
+        var withAdmin: NewCollegeWithAdmin? = null
+        override suspend fun createWithAdmin(auth: String, body: NewCollegeWithAdmin): CreatedCollege {
+            failure?.let { throw HttpException(Response.error<CreatedCollege>(it,
+                """{"code":"ACCOUNT_ALREADY_EXISTS"}""".toResponseBody())) }
+            withAdmin = body
+            return CreatedCollege(College(2, body.name, body.code, true), 9, body.adminEmail)
+        }
         val writes = mutableListOf<String>()
         var sentEmail: String? = null
         var revoked: Pair<Long, Long>? = null

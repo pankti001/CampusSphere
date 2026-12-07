@@ -8,12 +8,14 @@ import com.campussphere.backend.service.CollegeAccounts.*;
 import com.campussphere.backend.service.CollegeOverview;
 import com.campussphere.backend.service.CollegeOverview.Counts;
 import com.campussphere.backend.service.CollegeOverview.Profile;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 /**
  * College Admin home and account care (COLLEGE_ADMIN only; the college always comes from the signed-in account).
- * /api/college/profile, /api/college/overview, /api/college/accounts/{faculty|students}[/{id}[/active]].
+ * /api/college/profile, /api/college/overview, /api/college/accounts/{faculty|students}[/{id}[/active]]
+ * (POST to the list adds a person by hand).
  */
 @RestController
 @RequestMapping("/api/college")
@@ -40,6 +42,13 @@ public class CollegeAdminController {
     List<Person> list(@AuthenticationPrincipal Account actor, @PathVariable String kind,
                       @RequestParam(required = false) Boolean active, @RequestParam(required = false) String q) {
         return accounts.list(actor, Kind.of(kind), active, q);
+    }
+
+    /** Adds a faculty member or student by hand; the admin passes the starting password on to them. */
+    @PostMapping("/accounts/{kind:faculty|students}")
+    @ResponseStatus(HttpStatus.CREATED)
+    Person create(@AuthenticationPrincipal Account actor, @PathVariable String kind, @RequestBody NewPerson input) {
+        return accounts.create(actor, Kind.of(kind), input);
     }
 
     @GetMapping("/accounts/{kind:faculty|students}/{id:\\d+}")

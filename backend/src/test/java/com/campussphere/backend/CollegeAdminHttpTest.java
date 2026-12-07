@@ -59,6 +59,27 @@ class CollegeAdminHttpTest {
         verify(accounts).setActive(admin, Kind.STUDENT, 5L, new Status(true));
     }
 
+    @Test void onlyCollegeAdminsCanAddPeopleAndTheCollegeComesFromTheSignIn() throws Exception {
+        String body = "{\"fullName\":\"Riya Test\",\"email\":\"riya@campussphere-demo.test\",\"phone\":null,"
+                + "\"password\":\"Starting-pass-1\",\"collegeId\":99}";
+        http.perform(post("/api/college/accounts/students").contentType("application/json").content(body))
+                .andExpect(status().isUnauthorized());
+        for (var role : new String[]{"FACULTY", "STUDENT", "SUPER_ADMIN"})
+            http.perform(post("/api/college/accounts/faculty").with(as(account(role))).contentType("application/json").content(body))
+                    .andExpect(status().isForbidden());
+        verifyNoInteractions(accounts);
+
+        var admin = account("COLLEGE_ADMIN");
+        http.perform(post("/api/college/accounts/students").with(as(admin)).contentType("application/json").content(body))
+                .andExpect(status().isCreated());
+        verify(accounts).create(admin, Kind.STUDENT, new NewPerson("Riya Test", "riya@campussphere-demo.test", null, "Starting-pass-1"));
+        http.perform(post("/api/college/accounts/admins").with(as(admin)).contentType("application/json").content(body))
+                .andExpect(status().isNotFound());
+        when(accounts.create(any(), eq(Kind.FACULTY), any())).thenThrow(ApiError.ACCOUNT_ALREADY_EXISTS.exception());
+        http.perform(post("/api/college/accounts/faculty").with(as(admin)).contentType("application/json").content(body))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ACCOUNT_ALREADY_EXISTS"));
+    }
+
     @Test void unknownKindsAndErrorsAreReported() throws Exception {
         var admin = account("COLLEGE_ADMIN");
         http.perform(get("/api/college/accounts/admins").with(as(admin))).andExpect(status().isNotFound());

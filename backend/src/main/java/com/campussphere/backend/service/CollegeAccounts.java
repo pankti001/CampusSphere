@@ -10,12 +10,14 @@ import com.campussphere.backend.security.ApiError;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * College Admin account care for the college's own faculty and students: see everyone (including deactivated
- * people), correct a name or phone number, and deactivate or reactivate an account. Email stays fixed because it
+ * people), add someone by hand with a starting password, correct a name or phone number, and deactivate or
+ * reactivate an account. Email stays fixed because it
  * is the sign-in identity. A deactivated account cannot sign in and its existing sessions stop working at once;
  * its history (attendance, materials, assignments, enrollments) is kept. Admin accounts are never changed here.
  */
@@ -57,6 +59,11 @@ public class CollegeAccounts {
 
     public record Status(Boolean active) {}
 
+    /** A faculty member or student the College Admin adds by hand, with a starting password the admin passes on. */
+    public record NewPerson(String fullName, String email, String phone, String password) {
+        @Override public String toString() { return "NewPerson[redacted]"; }
+    }
+
     /** Only people whose roles are exactly this kind (never an admin) and who belong to the admin's college. */
     static String people(Kind kind) {
         String profiles = kind == Kind.FACULTY ? "faculty_profiles p ON p.college_id = u.college_id AND p.faculty_id = u.id"
@@ -80,9 +87,27 @@ public class CollegeAccounts {
             r.getString("department"), r.getObject("created_at", LocalDateTime.class));
 
     private final JdbcTemplate jdbc;
+    private final PasswordEncoder encoder;
 
-    public CollegeAccounts(JdbcTemplate jdbc) {
+    public CollegeAccounts(JdbcTemplate jdbc, PasswordEncoder encoder) {
         this.jdbc = jdbc;
+        this.encoder = encoder;
+    }
+
+    /**
+     * Adds a faculty member or student to the admin's own college. The account can sign in straight away with the
+     * starting password; nobody needs to approve it, and the department and classes are set afterwards as usual.
+     */
+    @Transactional
+    public Person create(Account account, Kind kind, NewPerson input) {
+        long college = account.requireCollege(CollegeRole.COLLEGE_ADMIN, null);
+        if (input == null) throw ApiError.INVALID_REQUEST.exception();
+        String name = NewAccounts.name(input.fullName());
+        String email = NewAccounts.email(input.email());
+        String phone = NewAccounts.phone(input.phone());
+        String password = NewAccounts.password(input.password());
+        long id = NewAccounts.create(jdbc, encoder, college, kind.role, name, email, phone, password);
+        return find(college, kind, id, false);
     }
 
     public List<Person> list(Account account, Kind kind, Boolean active, String query) {

@@ -41,6 +41,59 @@ class CollegeAdminTest {
             throw AssertionError("update")
         override suspend fun setActive(auth: String, kind: String, id: Long, status: CollegePersonStatus): Response<CollegePerson> =
             throw AssertionError("setActive")
+        override suspend fun create(auth: String, kind: String, person: NewCollegePerson): Response<CollegePerson> =
+            throw AssertionError("create")
+    }
+
+    @Test fun aNewPersonIsCheckedBeforeSending() {
+        val ok = "Starting-pass-1"
+        assertNull(newPersonProblem("Riya Test", "riya@c.test", "", ok))
+        assertNull(newPersonProblem("Riya Test", "riya@c.test", "9000000021", ok))
+        assertEquals("Enter the person's name.", newPersonProblem(" ", "riya@c.test", "", ok))
+        assertEquals("Enter a valid email address.", newPersonProblem("Riya", "riya.c.test", "", ok))
+        assertEquals("Enter a 10-digit phone number, or leave it empty.", newPersonProblem("Riya", "riya@c.test", "123", ok))
+        assertEquals("Use a starting password of at least 12 characters.", newPersonProblem("Riya", "riya@c.test", "", "elevenchars"))
+        assertEquals("The starting password is too long. Use a shorter one.", newPersonProblem("Riya", "riya@c.test", "", "é".repeat(37)))
+        val vm = CollegeAccountsViewModel(CollegeAdminRepository(FakeApi()), { "Bearer s" }, {})
+        vm.startAdd()
+        vm.changeName("Riya")
+        vm.changeEmail("riya@c.test")
+        vm.changePassword("short")
+        vm.create()   // create() would fail the test if it were called
+        assertEquals("Use a starting password of at least 12 characters.", vm.ui.value.error)
+        assertTrue(vm.ui.value.adding)
+    }
+
+    @Test fun addingSomeoneSendsTheKindAndShowsThemInTheList() {
+        val riya = CollegePerson(41, "Riya Test", "riya@c.test", null, true, true, null, null)
+        var sent: NewCollegePerson? = null
+        var fail = false
+        val api = object : FakeApi() {
+            override suspend fun create(auth: String, kind: String, person: NewCollegePerson): Response<CollegePerson> {
+                calls += "create $kind"
+                sent = person
+                return if (fail) error(409, "ACCOUNT_ALREADY_EXISTS") else Response.success(riya)
+            }
+        }
+        val vm = CollegeAccountsViewModel(CollegeAdminRepository(api), { "Bearer s" }, {})
+        vm.setKind("students")
+        vm.startAdd()
+        vm.changeName(" Riya Test ")
+        vm.changeEmail(" riya@c.test ")
+        vm.changePassword("Starting-pass-1")
+        fail = true
+        vm.create()
+        assertEquals("Another account already uses this email or phone number.", vm.ui.value.error)
+        assertTrue(vm.ui.value.adding)   // the form stays filled in so the admin can fix it
+        fail = false
+        vm.create()
+        assertEquals("create students", api.calls.last())
+        assertEquals(NewCollegePerson("Riya Test", "riya@c.test", null, "Starting-pass-1"), sent)
+        assertEquals("NewCollegePerson[redacted]", sent.toString())
+        assertFalse(vm.ui.value.adding)
+        assertEquals("", vm.ui.value.password)   // not kept after the account is made
+        assertEquals(listOf(riya), vm.ui.value.people)
+        assertTrue(vm.ui.value.notice!!.startsWith("Riya Test can sign in now with riya@c.test"))
     }
 
     @Test fun setupProgressFollowsTheRealCounts() {

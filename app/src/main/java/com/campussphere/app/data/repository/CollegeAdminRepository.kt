@@ -8,8 +8,10 @@ import java.io.IOException
 
 class CollegeAdminFailure(val status: Int, val code: String?, message: String) : Exception(message)
 
+const val NEW_PERSON_INVALID = "Check the name, email, optional 10-digit phone and a starting password of at least 12 characters."
+
 fun collegeAdminErrorMessage(status: Int, code: String?): String = when (code) {
-    "ACCOUNT_ALREADY_EXISTS" -> "Another account already uses this phone number."
+    "ACCOUNT_ALREADY_EXISTS" -> "Another account already uses this email or phone number."
     "FACULTY_NOT_FOUND" -> "This faculty member is no longer in your college."
     "STUDENT_NOT_FOUND" -> "This student is no longer in your college."
     "INVALID_REQUEST" -> "Enter a name (up to 100 characters) and, optionally, a 10-digit phone number."
@@ -30,6 +32,12 @@ class CollegeAdminRepository(private val api: CollegeAdminApi) {
     /** kind is "faculty" or "students". */
     suspend fun people(auth: String, kind: String, active: Boolean? = null, q: String? = null) =
         call { api.people(auth, kind, active, q?.trim()?.ifEmpty { null }) }
+    /** Adds someone by hand with a starting password the admin passes on to them. */
+    suspend fun create(auth: String, kind: String, fullName: String, email: String, phone: String?, password: String) = try {
+        call { api.create(auth, kind, NewCollegePerson(fullName.trim(), email.trim(), phone?.trim()?.ifEmpty { null }, password)) }
+    } catch (e: CollegeAdminFailure) {
+        throw if (e.code == "INVALID_REQUEST") CollegeAdminFailure(e.status, e.code, NEW_PERSON_INVALID) else e
+    }
     suspend fun update(auth: String, kind: String, id: Long, fullName: String, phone: String?) =
         call { api.update(auth, kind, id, CollegePersonDetails(fullName.trim(), phone?.trim()?.ifEmpty { null })) }
     suspend fun setActive(auth: String, kind: String, id: Long, active: Boolean) =

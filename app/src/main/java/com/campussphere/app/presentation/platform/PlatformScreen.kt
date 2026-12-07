@@ -172,7 +172,7 @@ fun PlatformScreen(repository: PlatformRepository, authorization: () -> String, 
                     Page.COLLEGES -> "Search and manage colleges"
                     Page.SELECT_COLLEGE -> "For College Admin invitations"
                     Page.DETAILS, Page.INVITATIONS -> (liveCollege ?: selected)?.name
-                    Page.ADD -> "New colleges start inactive"
+                    Page.ADD -> "Add a college, with its College Admin if you like"
                     Page.EDIT -> selected?.name
                     Page.OVERVIEW -> null
                 },
@@ -294,8 +294,18 @@ fun PlatformScreen(repository: PlatformRepository, authorization: () -> String, 
                     Page.ADD, Page.EDIT -> {
                         val existing = selected.takeIf { page == Page.EDIT }
                         item(key = "college-form-${existing?.id ?: "new"}-$revision") {
-                            CollegeForm(existing, busy) { input ->
+                            CollegeForm(existing, busy) { input, admin ->
                                 mutate { auth ->
+                                    if (existing == null && admin != null) {
+                                        val created = repository.createWithAdmin(auth, NewCollegeWithAdmin(input.name, input.code,
+                                            admin.name, admin.email, admin.password))
+                                        selected = created.college
+                                        resetCollegeList()
+                                        navigate(Page.COLLEGES)
+                                        notice = "College added and active. Its College Admin can sign in now with " +
+                                            "${created.adminEmail} and the starting password you chose."
+                                        return@mutate
+                                    }
                                     selected = repository.save(auth, existing?.id, input)
                                     if (existing == null) resetCollegeList()
                                     navigate(if (existing == null) Page.COLLEGES else Page.DETAILS)
@@ -573,10 +583,17 @@ private fun CollegeDetails(college: College, busy: Boolean, onEdit: () -> Unit, 
 }
 
 @Composable
-private fun CollegeForm(college: College?, busy: Boolean, onSave: (CollegeInput) -> Unit) {
+private fun CollegeForm(college: College?, busy: Boolean, onSave: (CollegeInput, FirstAdmin?) -> Unit) {
     var name by rememberSaveable { mutableStateOf(college?.name.orEmpty()) }
     var code by rememberSaveable { mutableStateOf(college?.code.orEmpty()) }
     val validCode = code.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,29}"))
+    // Only a new college can get its first College Admin here; an existing one uses invitations as before.
+    var withAdmin by rememberSaveable { mutableStateOf(college == null) }
+    var adminName by rememberSaveable { mutableStateOf("") }
+    var adminEmail by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }   // never saved to the instance state
+    var showPassword by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         InfoCard {
             OutlinedTextField(name, { name = it.take(150) }, Modifier.fillMaxWidth(), enabled = !busy,
@@ -585,9 +602,53 @@ private fun CollegeForm(college: College?, busy: Boolean, onSave: (CollegeInput)
                 label = { Text("College code") }, singleLine = true, isError = code.isNotEmpty() && !validCode,
                 supportingText = { Text("Letters, digits, _ or -, starting with a letter or digit.") })
         }
-        PrimaryButton(if (busy) "Saving…" else "Save college", { onSave(CollegeInput(name.trim(), code)) },
-            enabled = !busy && name.isNotBlank() && validCode, icon = CampusIcons.Check)
+        if (college == null) {
+            InfoCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(withAdmin, { withAdmin = it; problem = null }, enabled = !busy)
+                    Text("Also create its first College Admin now", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                }
+                if (withAdmin) {
+                    OutlinedTextField(adminName, { adminName = it.take(100); problem = null }, Modifier.fillMaxWidth(),
+                        enabled = !busy, label = { Text("College Admin's full name") }, singleLine = true)
+                    OutlinedTextField(adminEmail, { adminEmail = it.trim().take(150); problem = null }, Modifier.fillMaxWidth(),
+                        enabled = !busy, label = { Text("College Admin's email") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        supportingText = { Text("They sign in with this email.") })
+                    OutlinedTextField(password, { password = it.take(72); problem = null }, Modifier.fillMaxWidth(),
+                        enabled = !busy, label = { Text("Starting password") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        visualTransformation = if (showPassword) androidx.compose.ui.text.input.VisualTransformation.None
+                            else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton({ showPassword = !showPassword }) {
+                                Icon(if (showPassword) CampusIcons.Hide else CampusIcons.Eye,
+                                    if (showPassword) "Hide password" else "Show password")
+                            }
+                        },
+                        supportingText = { Text("At least 12 characters. It isn't emailed: tell them yourself. " +
+                            "They can change it later with “Forgot password?”.") })
+                    Text("The college is made active and the College Admin can sign in straight away.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Text("The college starts inactive. Activate it, then invite its College Admin by email.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        problem?.let { MessageBanner(it, MessageKind.Error) }
+        PrimaryButton(if (busy) "Saving…" else if (college == null && withAdmin) "Create college and admin" else "Save college", {
+            val admin = if (college == null && withAdmin) FirstAdmin(adminName.trim(), adminEmail.trim(), password) else null
+            problem = admin?.let { com.campussphere.app.presentation.college.newPersonProblem(it.name, it.email, "", it.password) }
+                ?.replace("the person's name", "the College Admin's name")
+            if (problem == null) onSave(CollegeInput(name.trim(), code), admin)
+        }, enabled = !busy && name.isNotBlank() && validCode, icon = CampusIcons.Check)
     }
+}
+
+/** The first College Admin typed into the Add college form. */
+private class FirstAdmin(val name: String, val email: String, val password: String) {
+    override fun toString() = "FirstAdmin[redacted]"
 }
 
 @Composable

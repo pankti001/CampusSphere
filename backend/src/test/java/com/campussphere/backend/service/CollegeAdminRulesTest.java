@@ -19,7 +19,9 @@ import static org.mockito.Mockito.*;
 
 class CollegeAdminRulesTest {
     private final JdbcTemplate db = mock(JdbcTemplate.class);
-    private final CollegeAccounts accounts = new CollegeAccounts(db);
+    private final org.springframework.security.crypto.password.PasswordEncoder encoder =
+            mock(org.springframework.security.crypto.password.PasswordEncoder.class);
+    private final CollegeAccounts accounts = new CollegeAccounts(db, encoder);
     private final CollegeOverview overview = new CollegeOverview(db);
 
     private static Account account(String role) {
@@ -106,5 +108,57 @@ class CollegeAdminRulesTest {
         when(db.update(contains("SET full_name"), any(Object[].class))).thenThrow(new DuplicateKeyException("uq_users_phone"));
         assertError(ApiError.ACCOUNT_ALREADY_EXISTS,
                 () -> accounts.update(account("COLLEGE_ADMIN"), Kind.FACULTY, 40, new Details("Krishna", "9876543210")));
+    }
+
+    private static final String START = "Starting-pass-1";
+
+    @Test void addingSomeoneCreatesAReadyAccountInTheAdminsCollegeWithOnlyAHash() {
+        when(encoder.encode(START)).thenReturn("bcrypt-hash");
+        when(db.queryForList(contains("INSERT INTO public.users"), eq(Long.class), any(Object[].class))).thenReturn(List.of(41L));
+        when(db.update(contains("INSERT INTO public.user_roles"), eq(41L), eq("STUDENT"))).thenReturn(1);
+        when(db.query(contains("AND u.id = ?"), any(RowMapper.class), eq(3L), eq(41L))).thenReturn(List.of(person(true)));
+
+        var created = accounts.create(account("COLLEGE_ADMIN"), Kind.STUDENT,
+                new NewPerson("  Riya   Test ", " Riya@CampusSphere-Demo.TEST ", " 9000000021 ", START));
+
+        assertNotNull(created);
+        var args = org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(db).queryForList(argThat((String sql) -> sql.contains("TRUE, TRUE") && sql.contains("lower(btrim(email)) = ?")),
+                eq(Long.class), args.capture());
+        var values = java.util.Arrays.asList(args.getValue());
+        assertEquals(List.of("Riya Test", "riya@campussphere-demo.test", "9000000021", "bcrypt-hash", 3L), values.subList(0, 5));
+        assertFalse(values.contains(START), "the starting password itself never reaches the database");
+        verify(db).update(contains("INSERT INTO public.user_roles"), eq(41L), eq("STUDENT"));
+        assertEquals("NewPerson[redacted]", new NewPerson("a", "b", "c", START).toString());
+    }
+
+    @Test void addingSomeoneChecksNamesEmailsPhonesAndPasswordLength() {
+        var admin = account("COLLEGE_ADMIN");
+        assertError(ApiError.INVALID_REQUEST, () -> accounts.create(admin, Kind.FACULTY, null));
+        assertError(ApiError.INVALID_REQUEST, () -> accounts.create(admin, Kind.FACULTY, new NewPerson(" ", "a@b.test", null, START)));
+        assertError(ApiError.INVALID_REQUEST, () -> accounts.create(admin, Kind.FACULTY, new NewPerson("Riya", "not-an-email", null, START)));
+        assertError(ApiError.INVALID_REQUEST, () -> accounts.create(admin, Kind.FACULTY, new NewPerson("Riya", "a@b.test", "12345", START)));
+        assertError(ApiError.INVALID_REQUEST, () -> accounts.create(admin, Kind.FACULTY, new NewPerson("Riya", "a@b.test", null, "elevenchars")));
+        assertError(ApiError.INVALID_REQUEST, () -> accounts.create(admin, Kind.FACULTY, new NewPerson("Riya", "a@b.test", null, "é".repeat(37))));
+        assertError(ApiError.INVALID_REQUEST, () -> accounts.create(admin, Kind.FACULTY, new NewPerson("Riya", "a@b.test", null, null)));
+        verifyNoInteractions(db, encoder);
+    }
+
+    @Test void onlyCollegeAdminsCanAddPeople() {
+        for (var role : List.of("FACULTY", "STUDENT", "SUPER_ADMIN"))
+            assertError(ApiError.ACCESS_DENIED, () -> accounts.create(account(role), Kind.STUDENT, new NewPerson("Riya", "a@b.test", null, START)));
+        verifyNoInteractions(db, encoder);
+    }
+
+    @Test void anEmailOrPhoneAlreadyInUseIsReportedAndNoRoleIsGiven() {
+        when(encoder.encode(START)).thenReturn("bcrypt-hash");
+        var admin = account("COLLEGE_ADMIN");
+        var input = new NewPerson("Riya", "krishna@campussphere-demo.test", null, START);
+        when(db.queryForList(contains("INSERT INTO public.users"), eq(Long.class), any(Object[].class))).thenReturn(List.of());
+        assertError(ApiError.ACCOUNT_ALREADY_EXISTS, () -> accounts.create(admin, Kind.FACULTY, input));
+        when(db.queryForList(contains("INSERT INTO public.users"), eq(Long.class), any(Object[].class)))
+                .thenThrow(new DuplicateKeyException("users_email_key"));
+        assertError(ApiError.ACCOUNT_ALREADY_EXISTS, () -> accounts.create(admin, Kind.FACULTY, input));
+        verify(db, never()).update(contains("INSERT INTO public.user_roles"), any(Object[].class));
     }
 }

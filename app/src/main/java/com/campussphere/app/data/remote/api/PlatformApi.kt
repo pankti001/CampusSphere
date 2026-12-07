@@ -7,6 +7,12 @@ data class PlatformOverview(val totalColleges: Long?, val activeColleges: Long?,
 data class College(val id: Long, val name: String, val code: String, val active: Boolean)
 data class CollegeInput(val name: String, val code: String)
 data class CollegeStatus(val active: Boolean)
+/** A college added by hand together with its first College Admin, who signs in with the starting password. */
+data class NewCollegeWithAdmin(val name: String, val code: String, val adminName: String, val adminEmail: String,
+    val adminPassword: String) {
+    override fun toString() = "NewCollegeWithAdmin[redacted]"
+}
+data class CreatedCollege(val college: College, val adminId: Long, val adminEmail: String)
 data class InvitationInput(val email: String)
 data class CollegeInvitation(val id: Long, val email: String, val status: String, val expiresAt: String)
 class IssuedInvitation(val invitation: CollegeInvitation, val token: String) {
@@ -26,6 +32,9 @@ interface PlatformApi {
 
     @POST("api/platform/colleges")
     suspend fun create(@Header("Authorization") auth: String, @Body body: CollegeInput): College
+
+    @POST("api/platform/colleges/with-admin")
+    suspend fun createWithAdmin(@Header("Authorization") auth: String, @Body body: NewCollegeWithAdmin): CreatedCollege
 
     @PATCH("api/platform/colleges/{id}")
     suspend fun edit(@Header("Authorization") auth: String, @Path("id") id: Long,

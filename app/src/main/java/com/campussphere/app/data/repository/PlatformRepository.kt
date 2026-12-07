@@ -13,6 +13,10 @@ class PlatformRepository(private val api: PlatformApi) {
     suspend fun college(auth: String, id: Long) = call { api.college(auth, id) }
     suspend fun save(auth: String, id: Long?, input: CollegeInput) =
         call { if (id == null) api.create(auth, input) else api.edit(auth, id, input) }
+    /** Adds an active college and its first College Admin in one step (nothing is created if either part fails). */
+    suspend fun createWithAdmin(auth: String, input: NewCollegeWithAdmin) =
+        call { api.createWithAdmin(auth, input.copy(name = input.name.trim(), code = input.code.trim(),
+            adminName = input.adminName.trim(), adminEmail = input.adminEmail.trim())) }
     suspend fun status(auth: String, id: Long, active: Boolean) =
         call { api.status(auth, id, CollegeStatus(active)) }
     suspend fun invitations(auth: String, id: Long, before: Long = Long.MAX_VALUE) =
@@ -35,7 +39,7 @@ class PlatformRepository(private val api: PlatformApi) {
             else -> when (code) {
                 "COLLEGE_CODE_CONFLICT" -> "That college code is already in use."
                 "COLLEGE_INACTIVE" -> "Activate the college before inviting an administrator."
-                "ACCOUNT_ALREADY_EXISTS" -> "An account already uses this email."
+                "ACCOUNT_ALREADY_EXISTS" -> "An account already uses this email. Nothing was created."
                 "INVITATION_CONFLICT" -> "An invitation already exists or cannot be changed."
                 "COLLEGE_NOT_FOUND" -> "The college could not be found."
                 "INVALID_REQUEST" -> "Check the fields and try again."
