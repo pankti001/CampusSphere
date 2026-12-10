@@ -27,7 +27,7 @@ import com.campussphere.app.ui.brand.*
 fun StudentScreen(repository: StudentRepository, authorization: () -> String, onAccessLost: (Int) -> Unit,
                   onExit: () -> Unit, mode: StudentMode = StudentMode.ADMIN, onAttendance: (() -> Unit)? = null, onMaterials: (() -> Unit)? = null,
                   onAnnouncements: (() -> Unit)? = null, onTimetable: (() -> Unit)? = null,
-                  homeworkCard: (@Composable () -> Unit)? = null) {
+                  homeworkCard: (@Composable () -> Unit)? = null, onQuickSetup: (() -> Unit)? = null) {
     val owner = remember(mode) {
         object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
     }
@@ -207,6 +207,28 @@ fun StudentScreen(repository: StudentRepository, authorization: () -> String, on
                 }
             }
         }
+    }
+
+    // An enrollment step with nothing to choose explains why, instead of leaving the admin stuck.
+    val emptyStep = when (page) {
+        StudentPage.DEPARTMENT -> PickStep.DEPARTMENT
+        StudentPage.PROGRAM -> PickStep.PROGRAM
+        StudentPage.YEAR -> PickStep.YEAR
+        StudentPage.SEMESTER -> PickStep.SEMESTER
+        StudentPage.DIVISION -> PickStep.DIVISION
+        else -> null
+    }?.takeIf { mode == StudentMode.ADMIN && !state.busy && state.error == null && state.options.isEmpty() && student != null }
+    var missingClosed by remember(page, selection) { mutableStateOf(false) }
+    if (emptyStep != null && !missingClosed) {
+        MissingSetupDialog(
+            missingSetupReason(emptyStep, selection.department?.name ?: student?.department, selection.program?.name,
+                selection.year?.name, selection.semester?.name),
+            onQuickSetup = onQuickSetup,
+            onChooseAgain = {
+                missingClosed = true
+                if (page == StudentPage.DEPARTMENT) model.back() else model.startEnrollment()
+            },
+            onDismiss = { missingClosed = true })
     }
 
     endConfirmation?.let { enrollment ->

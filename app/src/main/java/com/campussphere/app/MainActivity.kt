@@ -276,11 +276,13 @@ class MainActivity : ComponentActivity() {
                         } else if (section == AcademicSection.FACULTY) {
                             FacultyScreen(facultyRepository, auth::departmentAuthorization, { status ->
                                 if (status == 401) auth.expirePlatformSession() else auth.refresh()
-                            }, { academicSection = null; auth.refresh() })
+                            }, { academicSection = null; auth.refresh() },
+                                onQuickSetup = { academicSection = AcademicSection.QUICK_SETUP })
                         } else if (section == AcademicSection.STUDENTS) {
                             StudentScreen(studentRepository, auth::departmentAuthorization, { status ->
                                 if (status == 401) auth.expirePlatformSession() else auth.refresh()
-                            }, { academicSection = null; auth.refresh() })
+                            }, { academicSection = null; auth.refresh() },
+                                onQuickSetup = { academicSection = AcademicSection.QUICK_SETUP })
                         } else if (section != null) {
                             CollegeAcademicStructure(section == AcademicSection.YEARS, departmentRepository,
                                 programApi, periodApi, offeringApi, auth::departmentAuthorization, { status ->

@@ -30,7 +30,8 @@ fun FacultyScreen(repository: FacultyRepository, authorization: () -> String, on
                   onExit: () -> Unit, dashboard: Boolean = false, onAttendance: (() -> Unit)? = null, onMaterials: (() -> Unit)? = null,
                   onAnnouncements: (() -> Unit)? = null, onTimetable: (() -> Unit)? = null,
                   onNotifications: (() -> Unit)? = null, unreadNotifications: Int = 0,
-                  homeworkCard: (@Composable () -> Unit)? = null, onResources: (() -> Unit)? = null) {
+                  homeworkCard: (@Composable () -> Unit)? = null, onResources: (() -> Unit)? = null,
+                  onQuickSetup: (() -> Unit)? = null) {
     val owner = remember {
         object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
     }
@@ -216,6 +217,25 @@ fun FacultyScreen(repository: FacultyRepository, authorization: () -> String, on
                 }
             }
         }
+    }
+
+    // A step with nothing to choose explains why, instead of leaving the admin stuck.
+    val emptyStep = when (page) {
+        FacultyPage.PROGRAM -> PickStep.PROGRAM
+        FacultyPage.YEAR -> PickStep.YEAR
+        FacultyPage.SEMESTER -> PickStep.SEMESTER
+        FacultyPage.DIVISION -> PickStep.DIVISION
+        FacultyPage.SUBJECT -> PickStep.SUBJECT
+        else -> null
+    }?.takeIf { !dashboard && !state.busy && state.error == null && state.options.isEmpty() && member != null }
+    var missingClosed by remember(page, state.selection) { mutableStateOf(false) }
+    if (emptyStep != null && !missingClosed) {
+        val s = state.selection
+        MissingSetupDialog(
+            missingSetupReason(emptyStep, member?.department, s.program?.name, s.year?.name, s.semester?.name),
+            onQuickSetup = onQuickSetup,
+            onChooseAgain = { missingClosed = true; model.startAssignment() },
+            onDismiss = { missingClosed = true })
     }
 
     if (confirmAssign) {

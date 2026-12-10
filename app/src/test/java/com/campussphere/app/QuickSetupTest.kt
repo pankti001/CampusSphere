@@ -80,6 +80,20 @@ class QuickSetupTest {
     }
 
     @Test
+    fun missingSetupPopUpExplainsWhatIsMissing() {
+        fun reason(step: com.campussphere.app.presentation.college.PickStep, vararg names: String?) =
+            com.campussphere.app.presentation.college.missingSetupReason(step, names.getOrNull(0), names.getOrNull(1),
+                names.getOrNull(2), names.getOrNull(3))
+        assertEquals("The course \"distributed operating system\" has no subjects in Semester yet.",
+            reason(com.campussphere.app.presentation.college.PickStep.SUBJECT, "msc.it", "distributed operating system", "Academic Year 2026-27", "Semester"))
+        assertEquals("The course \"Msc.it\" has no classes in Academic Year 2026-27 yet.",
+            reason(com.campussphere.app.presentation.college.PickStep.DIVISION, "msc.it", "Msc.it", "Academic Year 2026-27"))
+        assertEquals("The department \"msc.it\" has no courses yet.", reason(com.campussphere.app.presentation.college.PickStep.PROGRAM, "msc.it"))
+        assertEquals("This course has no semesters yet.", reason(com.campussphere.app.presentation.college.PickStep.SEMESTER))
+        assertEquals("This college has no active departments yet.", reason(com.campussphere.app.presentation.college.PickStep.DEPARTMENT))
+    }
+
+    @Test
     fun facultyAssignmentPopUpAndMessage() {
         fun item(name: String) = com.campussphere.app.data.remote.dto.AcademicCatalogItem(1, "X", name)
         val chosen = com.campussphere.app.presentation.college.AssignmentSelection(
