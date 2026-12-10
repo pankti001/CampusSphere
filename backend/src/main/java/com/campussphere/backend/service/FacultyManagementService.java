@@ -98,8 +98,94 @@ public class FacultyManagementService {
         if (!Objects.equals(member.departmentId(), input.departmentId())) {
             throw ApiError.FACULTY_ASSIGNMENT_INVALID.exception();
         }
+        requireActiveDepartment(college, input.departmentId());
+        requireHierarchy(college, input);
+        long id = insert(college, facultyId, input).orElseThrow(ApiError.FACULTY_ASSIGNMENT_CONFLICT::exception);
+        return jdbc.query(ASSIGNMENTS + " AND a.id = ?", ASSIGNMENT, college, facultyId, id).getFirst();
+    }
+
+    /** Everything the one-form assign screen can offer for this faculty member's department. */
+    public List<OptionGroup> options(Account account, long facultyId) {
+        long college = college(account, CollegeRole.COLLEGE_ADMIN);
+        Long department = member(college, facultyId, false).departmentId();
+        if (department == null) return List.of();
+        record Slot(long programId, String program, long yearId, String year, long semesterId, String semester) {}
+        record Owned(long owner, long second, Choice choice) {}
+        List<Slot> slots = jdbc.query("""
+                SELECT p.id AS program_id, p.name AS program, y.id AS year_id, y.name AS academic_year,
+                       s.id AS semester_id, s.name AS semester
+                FROM public.academic_programs p
+                JOIN public.academic_semesters s ON s.college_id = p.college_id AND s.program_id = p.id
+                JOIN public.academic_years y ON y.college_id = s.college_id AND y.id = s.academic_year_id
+                WHERE p.college_id = ? AND p.department_id = ?
+                ORDER BY p.name, p.id, y.code, s.semester_number
+                """, (r, n) -> new Slot(r.getLong("program_id"), r.getString("program"), r.getLong("year_id"),
+                r.getString("academic_year"), r.getLong("semester_id"), r.getString("semester")), college, department);
+        if (slots.isEmpty()) return List.of();
+        List<Owned> divisions = jdbc.query("""
+                SELECT v.id, v.code, v.name, v.program_id, v.academic_year_id
+                FROM public.academic_divisions v
+                JOIN public.academic_programs p ON p.college_id = v.college_id AND p.id = v.program_id
+                WHERE v.college_id = ? AND p.department_id = ?
+                ORDER BY v.code, v.id
+                """, (r, n) -> new Owned(r.getLong("program_id"), r.getLong("academic_year_id"),
+                new Choice(r.getLong("id"), r.getString("code"), r.getString("name"))), college, department);
+        List<Owned> subjects = jdbc.query("""
+                SELECT b.id, b.code, b.name, b.semester_id
+                FROM public.academic_subjects b
+                JOIN public.academic_programs p ON p.college_id = b.college_id AND p.id = b.program_id
+                WHERE b.college_id = ? AND p.department_id = ?
+                ORDER BY b.code, b.id
+                """, (r, n) -> new Owned(r.getLong("semester_id"), 0,
+                new Choice(r.getLong("id"), r.getString("code"), r.getString("name"))), college, department);
+        return slots.stream().map(s -> new OptionGroup(department, s.programId(), s.program(), s.yearId(), s.year(),
+                s.semesterId(), s.semester(),
+                divisions.stream().filter(d -> d.owner() == s.programId() && d.second() == s.yearId())
+                        .map(Owned::choice).toList(),
+                subjects.stream().filter(b -> b.owner() == s.semesterId()).map(Owned::choice).toList())).toList();
+    }
+
+    /**
+     * Assigns every chosen subject in every chosen class in one go. All or nothing: one bad choice saves none.
+     * A pair the faculty member already teaches is counted, not repeated.
+     */
+    @Transactional
+    public BatchResult assignMany(Account account, long facultyId, BatchInput input) {
+        long college = college(account, CollegeRole.COLLEGE_ADMIN);
+        List<Long> divisions = distinctIds(input.divisionIds(), MAX_BATCH_CLASSES);
+        List<Long> subjects = distinctIds(input.subjectIds(), MAX_BATCH_SUBJECTS);
+        Member member = member(college, facultyId, true);
+        Long department = member.departmentId();
+        if (department == null) throw ApiError.FACULTY_ASSIGNMENT_INVALID.exception();
+        requireActiveDepartment(college, department);
+        List<AssignmentInput> pairs = divisions.stream().flatMap(d -> subjects.stream().map(s -> new AssignmentInput(
+                department, input.programId(), input.academicYearId(), input.semesterId(), d, s))).toList();
+        pairs.forEach(pair -> requireHierarchy(college, pair));
+        List<Long> created = new java.util.ArrayList<>();
+        for (AssignmentInput pair : pairs) insert(college, facultyId, pair).ifPresent(created::add);
+        List<Assignment> rows = created.isEmpty() ? List.of()
+                : active(college, facultyId).stream().filter(a -> created.contains(a.id())).toList();
+        return new BatchResult(rows, pairs.size() - created.size());
+    }
+
+    static final int MAX_BATCH_CLASSES = 30;
+    static final int MAX_BATCH_SUBJECTS = 40;
+
+    private static List<Long> distinctIds(List<Long> ids, int max) {
+        if (ids == null || ids.isEmpty() || ids.stream().anyMatch(id -> id == null || id <= 0)) {
+            throw ApiError.INVALID_REQUEST.exception();
+        }
+        List<Long> distinct = ids.stream().distinct().toList();
+        if (distinct.size() > max) throw ApiError.INVALID_REQUEST.exception();
+        return distinct;
+    }
+
+    private void requireActiveDepartment(long college, long department) {
         if (!exists("SELECT EXISTS (SELECT 1 FROM public.departments WHERE college_id = ? AND id = ? AND is_active)",
-                college, input.departmentId())) throw ApiError.DEPARTMENT_INACTIVE.exception();
+                college, department)) throw ApiError.DEPARTMENT_INACTIVE.exception();
+    }
+
+    private void requireHierarchy(long college, AssignmentInput input) {
         boolean matchingHierarchy = exists("""
                 SELECT EXISTS (
                     SELECT 1 FROM public.academic_programs p
@@ -114,8 +200,11 @@ public class FacultyManagementService {
                 """, college, input.departmentId(), input.programId(), input.academicYearId(),
                 input.semesterId(), input.divisionId(), input.subjectId());
         if (!matchingHierarchy) throw ApiError.FACULTY_ASSIGNMENT_INVALID.exception();
+    }
 
-        long id = jdbc.query("""
+    /** The new row's id, or empty when the faculty member already teaches that subject in that class. */
+    private java.util.Optional<Long> insert(long college, long facultyId, AssignmentInput input) {
+        return jdbc.query("""
                 INSERT INTO public.faculty_subject_assignments
                     (college_id, faculty_id, department_id, program_id, academic_year_id, semester_id, division_id, subject_id)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -123,8 +212,7 @@ public class FacultyManagementService {
                 DO NOTHING RETURNING id
                 """, (row, index) -> row.getLong("id"), college, facultyId, input.departmentId(), input.programId(),
                 input.academicYearId(), input.semesterId(), input.divisionId(), input.subjectId())
-                .stream().findFirst().orElseThrow(ApiError.FACULTY_ASSIGNMENT_CONFLICT::exception);
-        return jdbc.query(ASSIGNMENTS + " AND a.id = ?", ASSIGNMENT, college, facultyId, id).getFirst();
+                .stream().findFirst();
     }
 
     @Transactional
@@ -167,6 +255,18 @@ public class FacultyManagementService {
     public record Member(long id, String name, String email, Long departmentId, String department) {}
     public record Assignment(long id, String department, String program, String academicYear, String semester,
                              String division, String subject, String subjectCode) {}
+    public record Choice(long id, String code, String name) {}
+    /** One course · year · semester, with the classes and subjects that can be picked in it. */
+    public record OptionGroup(long departmentId, long programId, String program, long academicYearId, String academicYear,
+                              long semesterId, String semester, List<Choice> divisions, List<Choice> subjects) {}
+    public record BatchInput(@Positive long programId, @Positive long academicYearId, @Positive long semesterId,
+                             List<Long> divisionIds, List<Long> subjectIds) {
+        @JsonAnySetter
+        public void rejectUnknownField(String field, Object value) {
+            throw new IllegalArgumentException("Unsupported assignment field");
+        }
+    }
+    public record BatchResult(List<Assignment> created, int alreadyAssigned) {}
     public record AssignmentInput(@Positive long departmentId, @Positive long programId,
                                   @Positive long academicYearId, @Positive long semesterId,
                                   @Positive long divisionId, @Positive long subjectId) {

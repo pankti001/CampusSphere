@@ -39,6 +39,14 @@ interface FacultyApi {
     suspend fun assign(@Header("Authorization") auth: String, @Path("facultyId") id: Long,
         @Body input: FacultyAssignmentInput): Response<FacultyAssignment>
 
+    @GET("$MEMBER/assignment-options")
+    suspend fun options(@Header("Authorization") auth: String,
+        @Path("facultyId") id: Long): Response<List<FacultyOptionGroup>>
+
+    @POST("$ASSIGNMENTS/batch")
+    suspend fun assignMany(@Header("Authorization") auth: String, @Path("facultyId") id: Long,
+        @Body input: FacultyBatchInput): Response<FacultyBatchResult>
+
     @DELETE("$ASSIGNMENTS/{assignmentId}")
     suspend fun end(@Header("Authorization") auth: String, @Path("facultyId") id: Long,
         @Path("assignmentId") assignmentId: Long): Response<Unit>
@@ -58,3 +66,12 @@ data class FacultyAssignmentInput(val departmentId: Long, val programId: Long, v
                                   val semesterId: Long, val divisionId: Long, val subjectId: Long)
 data class FacultyAssignment(val id: Long, val department: String, val program: String, val academicYear: String,
                              val semester: String, val division: String, val subject: String, val subjectCode: String)
+
+data class FacultyChoice(val id: Long, val code: String, val name: String)
+/** One course · year · semester of the faculty member's department, with its classes and subjects. */
+data class FacultyOptionGroup(val departmentId: Long, val programId: Long, val program: String, val academicYearId: Long,
+                              val academicYear: String, val semesterId: Long, val semester: String,
+                              val divisions: List<FacultyChoice>? = null, val subjects: List<FacultyChoice>? = null)
+data class FacultyBatchInput(val programId: Long, val academicYearId: Long, val semesterId: Long,
+                             val divisionIds: List<Long>, val subjectIds: List<Long>)
+data class FacultyBatchResult(val created: List<FacultyAssignment>? = null, val alreadyAssigned: Int = 0)

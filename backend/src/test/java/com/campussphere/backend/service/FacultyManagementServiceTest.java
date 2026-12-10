@@ -101,6 +101,54 @@ class FacultyManagementServiceTest {
                 anyLong(), anyLong(), anyLong(), anyLong(), anyLong(), anyLong(), anyLong(), anyLong());
     }
 
+    @Test void batchRejectsBadListsBeforeTouchingTheDatabase() {
+        assertError(ApiError.INVALID_REQUEST, () -> service.assignMany(admin, 12, new BatchInput(3, 4, 5, List.of(), List.of(7L))));
+        assertError(ApiError.INVALID_REQUEST, () -> service.assignMany(admin, 12, new BatchInput(3, 4, 5, List.of(6L), null)));
+        assertError(ApiError.INVALID_REQUEST, () -> service.assignMany(admin, 12, new BatchInput(3, 4, 5, List.of(6L, 0L), List.of(7L))));
+        List<Long> tooMany = java.util.stream.LongStream.rangeClosed(1, 31).boxed().toList();
+        assertError(ApiError.INVALID_REQUEST, () -> service.assignMany(admin, 12, new BatchInput(3, 4, 5, tooMany, List.of(7L))));
+        assertError(ApiError.ACCESS_DENIED, () -> service.assignMany(null, 12, new BatchInput(3, 4, 5, List.of(6L), List.of(7L))));
+        verifyNoInteractions(jdbc);
+    }
+
+    @Test void batchIsAllOrNothingWhenOnePairDoesNotMatch() {
+        allowMember(2L);
+        // Class 6 with subject 7 matches; class 8 with subject 7 does not.
+        when(jdbc.queryForObject(contains("FROM public.academic_programs"), eq(Boolean.class),
+                eq(10L), eq(2L), eq(3L), eq(4L), eq(5L), eq(6L), eq(7L))).thenReturn(true);
+        assertError(ApiError.FACULTY_ASSIGNMENT_INVALID,
+                () -> service.assignMany(admin, 12, new BatchInput(3, 4, 5, List.of(6L, 8L), List.of(7L))));
+        verify(jdbc, never()).query(contains("INSERT"), any(RowMapper.class),
+                anyLong(), anyLong(), anyLong(), anyLong(), anyLong(), anyLong(), anyLong(), anyLong());
+    }
+
+    @Test void batchSavesEveryPairAndCountsOnesAlreadyTaught() {
+        allowMember(2L);
+        when(jdbc.queryForObject(contains("FROM public.academic_programs"), eq(Boolean.class),
+                eq(10L), eq(2L), eq(3L), eq(4L), eq(5L), anyLong(), anyLong())).thenReturn(true);
+        // Class 6 + subject 7 is new; class 6 + subject 9 is already taught.
+        when(jdbc.query(contains("WHERE ended_at IS NULL"), idMapper(),
+                eq(10L), eq(12L), eq(2L), eq(3L), eq(4L), eq(5L), eq(6L), eq(7L))).thenReturn(List.of(99L));
+        when(jdbc.query(contains("WHERE ended_at IS NULL"), idMapper(),
+                eq(10L), eq(12L), eq(2L), eq(3L), eq(4L), eq(5L), eq(6L), eq(9L))).thenReturn(List.of());
+        Assignment other = new Assignment(50, "Science", "Biology", "2026–2027", "First semester", "Division A", "Old", "OLD");
+        when(jdbc.query(contains("ORDER BY y.code"), assignmentMapper(), eq(10L), eq(12L))).thenReturn(List.of(row, other));
+        BatchResult result = service.assignMany(admin, 12, new BatchInput(3, 4, 5, List.of(6L, 6L), List.of(7L, 9L)));
+        assertEquals(List.of(row), result.created());
+        assertEquals(1, result.alreadyAssigned());
+    }
+
+    @Test void optionsAreEmptyWithoutADepartment() {
+        allowMemberRead(null);
+        assertEquals(List.of(), service.options(admin, 12));
+        verify(jdbc, never()).query(contains("academic_semesters"), any(RowMapper.class), anyLong(), anyLong());
+    }
+
+    private void allowMemberRead(Long department) {
+        when(jdbc.query(contains("AND u.id = ?"), memberMapper(), eq(10L), eq(12L)))
+                .thenReturn(List.of(new Member(12, "Faculty Example", "faculty@example.invalid", department, null)));
+    }
+
     private void allowMember(Long department) {
         when(jdbc.queryForList(contains("FOR UPDATE"), eq(Long.class), eq(10L), eq(12L)))
                 .thenReturn(List.of(12L));

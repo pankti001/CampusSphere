@@ -52,6 +52,17 @@ fun FacultyScreen(repository: FacultyRepository, authorization: () -> String, on
             onExit()
         }
     }
+    // The one-form "Assign classes" screen, opened from a faculty profile.
+    var assigning by remember { mutableStateOf(false) }
+    val assignee = state.member
+    if (assigning && assignee != null && !dashboard) {
+        AssignClassesScreen(repository, authorization, onAccessLost, assignee, onQuickSetup,
+            onCancel = { assigning = false }) { message ->
+            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+            onExit()
+        }
+        return
+    }
     val back = {
         if (state.page == FacultyPage.DIRECTORY || dashboard) onExit() else model.cancel()
     }
@@ -183,7 +194,9 @@ fun FacultyScreen(repository: FacultyRepository, authorization: () -> String, on
                 }
                 item(key = "profile-actions") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PrimaryButton("Add assignment", model::startAssignment, enabled = !state.busy, icon = CampusIcons.Plus)
+                        PrimaryButton("Assign classes", { assigning = true }, enabled = !state.busy, icon = CampusIcons.Plus)
+                        SecondaryButton("Add one step by step", model::startAssignment, enabled = !state.busy,
+                            icon = CampusIcons.Book)
                         SecondaryButton("Set department", model::chooseDepartment, enabled = !state.busy,
                             icon = CampusIcons.Building)
                     }

@@ -27,6 +27,10 @@ class FacultyRepository(
         faculty.assign(auth, id, input).catalogBody(
             "assignment", "This faculty member already has that active subject assignment in this division.")
 
+    suspend fun options(auth: String, id: Long) = faculty.options(auth, id).catalogBody("class")
+    suspend fun assignMany(auth: String, id: Long, input: FacultyBatchInput) =
+        faculty.assignMany(auth, id, input).catalogBody("assignment")
+
     suspend fun end(auth: String, id: Long, assignment: Long) {
         val response = faculty.end(auth, id, assignment)
         if (!response.isSuccessful) response.catalogBody("assignment")

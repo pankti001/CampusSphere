@@ -51,6 +51,18 @@ public class FacultyManagementController {
         return faculty.assign(account, facultyId, input);
     }
 
+    @GetMapping(PROFILE + "/assignment-options")
+    List<OptionGroup> options(@AuthenticationPrincipal Account account, @PathVariable long facultyId) {
+        return faculty.options(account, facultyId);
+    }
+
+    @PostMapping(ASSIGNMENTS + "/batch")
+    @ResponseStatus(HttpStatus.CREATED)
+    BatchResult assignMany(@AuthenticationPrincipal Account account, @PathVariable long facultyId,
+                           @Valid @RequestBody BatchInput input) {
+        return faculty.assignMany(account, facultyId, input);
+    }
+
     @DeleteMapping(ASSIGNMENTS + "/{assignmentId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void end(@AuthenticationPrincipal Account account, @PathVariable long facultyId, @PathVariable long assignmentId) {
