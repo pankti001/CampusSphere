@@ -67,6 +67,9 @@ internal fun normalizedCode(text: String) = text.trim().replace(Regex("\\s+"), "
 
 /** A code suggestion from a name: "Computer Science" → "CS", "Java Programming 1" → "JP1". */
 internal fun suggestedCode(name: String): String {
+    // A name that is already written like a code (FY-A, BSC_CS) is kept as it is.
+    val trimmed = name.trim()
+    if (Regex("[A-Za-z0-9]+([_-][A-Za-z0-9]+)+").matches(trimmed) && trimmed.length <= 30) return trimmed.uppercase()
     val words = name.trim().split(Regex("[^A-Za-z0-9]+")).filter { it.isNotEmpty() }
     if (words.isEmpty()) return ""
     val code = if (words.size == 1) words[0].take(6) else words.joinToString("") { w -> if (w.all(Char::isDigit)) w else w.take(1) }

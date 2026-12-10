@@ -108,6 +108,8 @@ class MainActivity : ComponentActivity() {
         val periodApi = RetrofitClient.createService(AcademicPeriodApi::class.java)
         val offeringApi = RetrofitClient.createService(AcademicOfferingApi::class.java)
         val programApi = RetrofitClient.createService(ProgramApi::class.java)
+        val quickSetup = com.campussphere.app.data.repository.QuickSetupRepository(
+            RetrofitClient.createService(com.campussphere.app.data.remote.api.QuickSetupApi::class.java))
         val facultyRepository = FacultyRepository(RetrofitClient.createService(FacultyApi::class.java),
             departmentRepository, programApi, periodApi, offeringApi)
         val studentRepository = StudentRepository(RetrofitClient.createService(StudentApi::class.java),
@@ -259,7 +261,8 @@ class MainActivity : ComponentActivity() {
                         DisposableEffect(adminKeep) { onDispose { adminKeep.viewModelStore.clear() } }
                         var academicSection by rememberSaveable { mutableStateOf<AcademicSection?>(null) }
                         com.campussphere.app.ui.brand.ScreenSwitch(academicSection) { section ->
-                        if (section == AcademicSection.ASSIGNMENTS) com.campussphere.app.presentation.homework.AdminHomeworkScreen(homework, auth::departmentAuthorization, { if (it == 401) auth.expirePlatformSession() else auth.refresh() }) { academicSection = null }
+                        if (section == AcademicSection.QUICK_SETUP) com.campussphere.app.presentation.college.QuickSetupScreen(quickSetup, auth::departmentAuthorization, { if (it == 401) auth.expirePlatformSession() else auth.refresh() }) { academicSection = null; auth.refresh() }
+                        else if (section == AcademicSection.ASSIGNMENTS) com.campussphere.app.presentation.homework.AdminHomeworkScreen(homework, auth::departmentAuthorization, { if (it == 401) auth.expirePlatformSession() else auth.refresh() }) { academicSection = null }
                         else if (section == AcademicSection.ACCOUNTS) com.campussphere.app.presentation.college.CollegeAccountsScreen(collegeAdmin, auth::departmentAuthorization, { if (it == 401) auth.expirePlatformSession() else auth.refresh() }) { academicSection = null }
                         else                         if (section == AcademicSection.TIMETABLES) TimetableAdminScreen(timetables, timetableImports, auth::departmentAuthorization, { if (it == 401) auth.expirePlatformSession() else auth.refresh() }) { academicSection = null }
                         else if (section == AcademicSection.ANNOUNCEMENTS) AnnouncementScreen(announcements, "college", auth::departmentAuthorization, { if (it == 401) auth.expirePlatformSession() else auth.refresh() }) { academicSection = null }
@@ -290,6 +293,7 @@ class MainActivity : ComponentActivity() {
                             { if (it == 401) auth.expirePlatformSession() else auth.refresh() }, state.isLoading, state.error?.message,
                             auth::refresh, auth::logout, keep = adminKeep) { area ->
                             academicSection = when (area) {
+                                com.campussphere.app.presentation.college.AdminArea.QUICK_SETUP -> AcademicSection.QUICK_SETUP
                                 com.campussphere.app.presentation.college.AdminArea.DEPARTMENTS -> AcademicSection.DEPARTMENTS
                                 com.campussphere.app.presentation.college.AdminArea.YEARS -> AcademicSection.YEARS
                                 com.campussphere.app.presentation.college.AdminArea.FACULTY -> AcademicSection.FACULTY
@@ -478,7 +482,7 @@ class MainActivity : ComponentActivity() {
         !BuildConfig.DEBUG || Build.VERSION.SDK_INT < 37 ||
             checkSelfPermission(LOCAL_NETWORK_PERMISSION) == PackageManager.PERMISSION_GRANTED
 
-    private enum class AcademicSection { YEARS, DEPARTMENTS, FACULTY, STUDENTS, ATTENDANCE, MATERIALS, ANNOUNCEMENTS, TIMETABLES, ACCOUNTS, ASSIGNMENTS, RESOURCES }
+    private enum class AcademicSection { QUICK_SETUP, YEARS, DEPARTMENTS, FACULTY, STUDENTS, ATTENDANCE, MATERIALS, ANNOUNCEMENTS, TIMETABLES, ACCOUNTS, ASSIGNMENTS, RESOURCES }
 
     private companion object {
         const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"

@@ -69,7 +69,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/college/announcements", "/api/college/announcements/**").hasRole("COLLEGE_ADMIN")
                         .requestMatchers("/api/college/homework", "/api/college/homework/**").hasRole("COLLEGE_ADMIN")
                         .requestMatchers("/api/college/profile", "/api/college/overview",
-                                "/api/college/accounts/**").hasRole("COLLEGE_ADMIN")
+                                "/api/college/accounts/**", "/api/college/quick-setup").hasRole("COLLEGE_ADMIN")
                         .requestMatchers("/api/college/timetables", "/api/college/timetables/**",
                                 "/api/college/classrooms", "/api/college/classrooms/**").hasRole("COLLEGE_ADMIN")
                         .requestMatchers("/api/college/programs/*/academic-years/*/divisions",

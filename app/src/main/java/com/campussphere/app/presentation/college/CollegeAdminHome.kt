@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Where a home-screen tile or setup step leads. */
-enum class AdminArea { DEPARTMENTS, YEARS, FACULTY, STUDENTS, ACCOUNTS, TIMETABLES, ATTENDANCE, MATERIALS, ANNOUNCEMENTS, ASSIGNMENTS, RESOURCES }
+enum class AdminArea { QUICK_SETUP, DEPARTMENTS, YEARS, FACULTY, STUDENTS, ACCOUNTS, TIMETABLES, ATTENDANCE, MATERIALS, ANNOUNCEMENTS, ASSIGNMENTS, RESOURCES }
 
 data class SetupStep(val title: String, val done: Boolean, val area: AdminArea)
 
@@ -150,7 +150,13 @@ fun CollegeAdminHome(repo: CollegeAdminRepository, auth: () -> String, lost: (In
                                 fontWeight = if (step == next) FontWeight.SemiBold else FontWeight.Normal)
                         }
                     }
-                    next?.let { PrimaryButton("Next: ${it.title.substringBefore(':').substringBefore(" and ")}", { open(it.area) }) }
+                    // Steps 1 to 4 (departments to classes) can all be done from one form.
+                    if (steps.take(4).any { !it.done })
+                        PrimaryButton("Quick setup: everything in one form", { open(AdminArea.QUICK_SETUP) }, icon = CampusIcons.Plus)
+                    next?.let {
+                        if (steps.take(4).any { s -> !s.done }) SecondaryButton("Or step by step: ${it.title.substringBefore(':').substringBefore(" and ")}", { open(it.area) })
+                        else PrimaryButton("Next: ${it.title.substringBefore(':').substringBefore(" and ")}", { open(it.area) })
+                    }
                 }
             }
             if (counts.faculty == 0L && counts.students == 0L) item(key = "join") {
@@ -169,6 +175,7 @@ fun CollegeAdminHome(repo: CollegeAdminRepository, auth: () -> String, lost: (In
                     Shortcut("Faculty", CampusIcons.Users, c?.pendingFacultyRequests ?: 0) { open(AdminArea.FACULTY) },
                     Shortcut("Students", CampusIcons.Users, c?.pendingStudentRequests ?: 0) { open(AdminArea.STUDENTS) },
                     Shortcut("Accounts", CampusIcons.Settings, 0) { open(AdminArea.ACCOUNTS) },
+                    Shortcut("Quick setup", CampusIcons.Plus, 0) { open(AdminArea.QUICK_SETUP) },
                     Shortcut("Departments", CampusIcons.Building, 0) { open(AdminArea.DEPARTMENTS) },
                     Shortcut("Academic years", CampusIcons.Calendar, 0) { open(AdminArea.YEARS) },
                     Shortcut("Timetables", CampusIcons.Clock, 0) { open(AdminArea.TIMETABLES) },
