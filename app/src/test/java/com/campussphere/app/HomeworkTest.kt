@@ -89,7 +89,7 @@ class HomeworkTest {
         assertEquals("Choose one of your classes.", homeworkFormProblem(form().copy(classId = null), now))
         assertEquals("Enter a title.", homeworkFormProblem(form().copy(title = "  "), now))
         assertEquals("Keep the title to 160 characters.", homeworkFormProblem(form().copy(title = "t".repeat(161)), now))
-        assertEquals("Enter the deadline as YYYY-MM-DD and HH:MM.", homeworkFormProblem(form().copy(dueDate = "15/12/2026"), now))
+        assertEquals("Choose the deadline date and time.", homeworkFormProblem(form().copy(dueDate = "15/12/2026"), now))
         assertEquals("The deadline must be after the issue date.", homeworkFormProblem(form().copy(issueDate = "2026-12-16", issueTime = "09:00"), now))
         assertEquals("The deadline must be in the future.", homeworkFormProblem(form().copy(dueDate = "2026-11-30", issueDate = "2026-11-01"), now))
         assertEquals("The deadline must be within a year of the issue date.", homeworkFormProblem(form().copy(dueDate = "2028-01-01"), now))
@@ -97,7 +97,7 @@ class HomeworkTest {
         assertEquals("Enter the maximum marks as a number.", homeworkFormProblem(form().copy(maxMarks = "ten"), now))
         assertEquals("Choose at least one file type students may upload.", homeworkFormProblem(form().copy(formats = emptySet()), now))
         assertEquals("The file size limit must be between 0.1 and 10 MB.", homeworkFormProblem(form().copy(maxSizeMb = "11"), now))
-        assertEquals("Enter the late cut-off as YYYY-MM-DD and HH:MM.", homeworkFormProblem(form().copy(lateAllowed = true, lateDate = ""), now))
+        assertEquals("Choose the late cut-off date and time.", homeworkFormProblem(form().copy(lateAllowed = true, lateDate = ""), now))
         assertEquals("The late cut-off must be after the deadline.", homeworkFormProblem(form().copy(lateAllowed = true, lateDate = "2026-12-15", lateTime = "23:00"), now))
         assertEquals("The late cut-off must be within 60 days of the deadline.", homeworkFormProblem(form().copy(lateAllowed = true, lateDate = "2027-03-01"), now))
     }
@@ -202,7 +202,7 @@ class HomeworkTest {
         vm.newForm()
         vm.updateForm { it.copy(title = "Essay") }
         vm.save()
-        assertEquals("Enter the deadline as YYYY-MM-DD and HH:MM.", vm.ui.value.formError)
+        assertEquals("Choose the deadline date and time.", vm.ui.value.formError)
         assertEquals(FacultyHomeworkPage.FORM, vm.ui.value.page)
     }
 

@@ -377,17 +377,18 @@ private fun LazyListScope.formPage(ui: FacultyHomeworkUi, vm: FacultyHomeworkVie
     item(key = "when-header") { SectionHeader("Dates") }
     item(key = "when") {
         InfoCard {
-            FieldLabel("Issue date (leave empty for now)")
-            DateTimeRow(form.issueDate, form.issueTime, !busy && !locked, "2026-12-01", "09:00",
-                { d -> vm.updateForm { it.copy(issueDate = d) } }) { t -> vm.updateForm { it.copy(issueTime = t) } }
+            FieldLabel("Issue date (Now if you don't choose one)")
+            DateTimePickRow(form.issueDate, form.issueTime, !busy && !locked, java.time.LocalTime.of(9, 0),
+                { d -> vm.updateForm { it.copy(issueDate = d) } }, { t -> vm.updateForm { it.copy(issueTime = t) } },
+                clearable = true, emptyText = "Now")
             FieldLabel("Deadline")
-            DateTimeRow(form.dueDate, form.dueTime, !busy, "2026-12-15", "23:59",
-                { d -> vm.updateForm { it.copy(dueDate = d) } }) { t -> vm.updateForm { it.copy(dueTime = t) } }
+            DateTimePickRow(form.dueDate, form.dueTime, !busy, java.time.LocalTime.of(23, 59),
+                { d -> vm.updateForm { it.copy(dueDate = d) } }, { t -> vm.updateForm { it.copy(dueTime = t) } })
             SwitchRow("Accept late work (marked late) until a cut-off", form.lateAllowed, !busy) { on ->
                 vm.updateForm { it.copy(lateAllowed = on) }
             }
-            if (form.lateAllowed) DateTimeRow(form.lateDate, form.lateTime, !busy, "2026-12-20", "23:59",
-                { d -> vm.updateForm { it.copy(lateDate = d) } }) { t -> vm.updateForm { it.copy(lateTime = t) } }
+            if (form.lateAllowed) DateTimePickRow(form.lateDate, form.lateTime, !busy, java.time.LocalTime.of(23, 59),
+                { d -> vm.updateForm { it.copy(lateDate = d) } }, { t -> vm.updateForm { it.copy(lateTime = t) } })
             SwitchRow("Let students resubmit until the deadline (earlier attempts are kept)", form.resubmit, !busy) { on ->
                 vm.updateForm { it.copy(resubmit = on) }
             }
@@ -435,16 +436,6 @@ private fun SwitchRow(text: String, checked: Boolean, enabled: Boolean, onChange
     }
 }
 
-@Composable
-private fun DateTimeRow(date: String, time: String, enabled: Boolean, dateHint: String, timeHint: String,
-                        onDate: (String) -> Unit, onTime: (String) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(date, onDate, label = { Text("Date") }, placeholder = { Text(dateHint) }, singleLine = true,
-            enabled = enabled, modifier = Modifier.weight(3f), shape = MaterialTheme.shapes.small)
-        OutlinedTextField(time, onTime, label = { Text("Time") }, placeholder = { Text(timeHint) }, singleLine = true,
-            enabled = enabled, modifier = Modifier.weight(2f), shape = MaterialTheme.shapes.small)
-    }
-}
 
 /** Six roster filters do not fit a fixed tab row on a phone, so these scroll sideways like the student tabs. */
 @OptIn(ExperimentalMaterial3Api::class)

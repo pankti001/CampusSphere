@@ -66,8 +66,8 @@ fun homeworkFormProblem(form: HomeworkForm, now: ZonedDateTime): String? {
     if (form.description.trim().length > 4000 || form.instructions.trim().length > 4000) {
         return "Keep the description and instructions to 4000 characters each."
     }
-    if (form.issueDate.isNotBlank() && issue(form, zone) == null) return "Use YYYY-MM-DD and HH:MM for the issue date."
-    val due = at(form.dueDate, form.dueTime, zone) ?: return "Enter the deadline as YYYY-MM-DD and HH:MM."
+    if (form.issueDate.isNotBlank() && issue(form, zone) == null) return "Choose the issue date and time, or clear it to issue now."
+    val due = at(form.dueDate, form.dueTime, zone) ?: return "Choose the deadline date and time."
     val start = issue(form, zone) ?: now
     if (!due.isAfter(start)) return "The deadline must be after the issue date."
     if (Duration.between(start, due).toDays() > 366) return "The deadline must be within a year of the issue date."
@@ -80,7 +80,7 @@ fun homeworkFormProblem(form: HomeworkForm, now: ZonedDateTime): String? {
     val size = form.maxSizeMb.trim().toDoubleOrNull() ?: return "Enter the file size limit in MB."
     if (size < 0.1 || size > 10) return "The file size limit must be between 0.1 and 10 MB."
     if (form.lateAllowed) {
-        val late = at(form.lateDate, form.lateTime, zone) ?: return "Enter the late cut-off as YYYY-MM-DD and HH:MM."
+        val late = at(form.lateDate, form.lateTime, zone) ?: return "Choose the late cut-off date and time."
         if (!late.isAfter(due)) return "The late cut-off must be after the deadline."
         if (Duration.between(due, late).toDays() > 60) return "The late cut-off must be within 60 days of the deadline."
     }
