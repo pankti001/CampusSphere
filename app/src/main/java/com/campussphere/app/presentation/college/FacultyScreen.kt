@@ -42,6 +42,15 @@ fun FacultyScreen(repository: FacultyRepository, authorization: () -> String, on
     var query by remember(state.page) { mutableStateOf("") }
     var endConfirmation by remember { mutableStateOf<FacultyAssignment?>(null) }
     var reviewing by remember { mutableStateOf<FacultyAccessRequest?>(null) }
+    var confirmAssign by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // A new assignment was saved: say so, then go back to the admin dashboard.
+    LaunchedEffect(state.assigned) {
+        state.assigned?.let { message ->
+            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+            onExit()
+        }
+    }
     val back = {
         if (state.page == FacultyPage.DIRECTORY || dashboard) onExit() else model.cancel()
     }
@@ -189,7 +198,7 @@ fun FacultyScreen(repository: FacultyRepository, authorization: () -> String, on
             FacultyPage.REVIEW -> item(key = "review") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SelectionCard(member?.name.orEmpty(), state.selection)
-                    PrimaryButton("Save assignment", model::save, enabled = !state.busy && member != null,
+                    PrimaryButton("Save assignment", { confirmAssign = true }, enabled = !state.busy && member != null,
                         icon = CampusIcons.Check)
                 }
             }
@@ -207,6 +216,12 @@ fun FacultyScreen(repository: FacultyRepository, authorization: () -> String, on
                 }
             }
         }
+    }
+
+    if (confirmAssign) {
+        ConfirmDialog("Assign this class?", assignmentQuestion(member?.name.orEmpty(), state.selection), "Confirm",
+            onConfirm = { confirmAssign = false; model.save() },
+            onDismiss = { confirmAssign = false }, confirmEnabled = !state.busy)
     }
 
     endConfirmation?.let { assignment ->

@@ -79,6 +79,20 @@ class QuickSetupTest {
         assertEquals("Saved. 3 added.", savedText(3, 0))
     }
 
+    @Test
+    fun facultyAssignmentPopUpAndMessage() {
+        fun item(name: String) = com.campussphere.app.data.remote.dto.AcademicCatalogItem(1, "X", name)
+        val chosen = com.campussphere.app.presentation.college.AssignmentSelection(
+            item("BCA"), item("BCA"), item("2026-2027"), item("Semester 1"), item("A"), item("Java Programming"))
+        assertEquals("Krishna will teach Java Programming to A (BCA · 2026-2027 · Semester 1).",
+            com.campussphere.app.presentation.college.assignmentQuestion("Krishna", chosen))
+        assertEquals("Java Programming in A assigned to Krishna.",
+            com.campussphere.app.presentation.college.assignedMessage("Krishna", chosen))
+        assertEquals("This faculty member will teach this subject to this class.",
+            com.campussphere.app.presentation.college.assignmentQuestion("",
+                com.campussphere.app.presentation.college.AssignmentSelection()))
+    }
+
     @Test fun savingShowsTheResultAndErrorsKeepTheForm() {
         val bca = QuickSetupItem(1, "BCA", "BCA", true)
         val saved = QuickSetupResult(bca, bca, QuickSetupItem(2, "2026-2027", "Academic Year 2026-27", false),

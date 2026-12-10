@@ -49,8 +49,23 @@ data class FacultyState(
     val selection: AssignmentSelection = AssignmentSelection(),
     val error: String? = null,
     val success: String? = null,
-    val canRetry: Boolean = false
+    val canRetry: Boolean = false,
+    /** Set once a new assignment is saved: the screen shows it and returns to the admin dashboard. */
+    val assigned: String? = null
 )
+
+/** The question in the confirm pop-up: "Krishna Test will teach Java Programming to A (BCA · 2026-2027 · Semester 1)." */
+internal fun assignmentQuestion(name: String, selection: AssignmentSelection): String {
+    val place = listOfNotNull(selection.program?.name, selection.year?.name, selection.semester?.name)
+        .filter { it.isNotBlank() }.joinToString(" · ")
+    val who = name.ifBlank { "This faculty member" }
+    return "$who will teach ${selection.subject?.name ?: "this subject"} to ${selection.division?.name ?: "this class"}" +
+        (if (place.isEmpty()) "." else " ($place).")
+}
+
+/** The message shown on the way back to the dashboard. */
+internal fun assignedMessage(name: String, selection: AssignmentSelection): String =
+    "${selection.subject?.name ?: "Subject"} in ${selection.division?.name ?: "the class"} assigned to ${name.ifBlank { "the faculty member" }}."
 
 class FacultyViewModel(
     private val repository: FacultyRepository,
@@ -138,7 +153,8 @@ class FacultyViewModel(
         mutate { auth ->
             val assignment = repository.assign(auth, id, input)
             current.copy(page = FacultyPage.PROFILE, assignments = current.assignments + assignment,
-                selection = AssignmentSelection(), success = "Assignment added.")
+                selection = AssignmentSelection(), success = "Assignment added.",
+                assigned = assignedMessage(current.member?.name.orEmpty(), current.selection))
         }
     }
 
@@ -202,7 +218,7 @@ class FacultyViewModel(
 
     private fun run(draft: FacultyState, retryable: Boolean, action: suspend (String) -> FacultyState) {
         running?.cancel()
-        val pending = draft.copy(busy = true, error = null, success = null, canRetry = false)
+        val pending = draft.copy(busy = true, error = null, success = null, canRetry = false, assigned = null)
         mutable.value = pending
         running = viewModelScope.launch {
             try {
