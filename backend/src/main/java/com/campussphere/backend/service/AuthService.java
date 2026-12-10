@@ -83,4 +83,16 @@ public class AuthService {
         return new LoginResponse(token, user.getId(), user.getFullName(), user.getEmail(),
                 accessPolicy.account(user).roles());
     }
+
+    /**
+     * A fresh sign-in token for an account that is already signed in with a valid one. The app calls this when
+     * it opens with a saved sign-in, so a remembered session lasts until the user signs out instead of ending
+     * when the old token runs out. The request filter has already checked the old token, the account being
+     * active and that no password reset ended this sign-in.
+     */
+    public String renew(long userId) {
+        User user = users.findById(userId).orElseThrow(ApiError.INVALID_AUTHENTICATION::exception);
+        if (!Boolean.TRUE.equals(user.getIsActive())) throw ApiError.INVALID_AUTHENTICATION.exception();
+        return jwtService.generateToken(user.getEmail(), user.getId());
+    }
 }

@@ -107,6 +107,16 @@ class AuthRepositoryTest {
         assertEquals(AuthError.ACCESS_DENIED, (repo.account("test-token").exceptionOrNull() as AuthFailure).error)
     }
 
+    @Test fun renewSwapsTheTokenAndKeepsAuthErrors() = kotlinx.coroutines.runBlocking {
+        val api = FakeApi()
+        val repo = AuthRepository(api)
+        assertEquals("fresh-token", repo.renew("test-token").getOrThrow())
+        api.renewResponse = Response.success(com.campussphere.app.data.remote.dto.RenewedToken(""))
+        assertEquals(AuthError.INVALID_RESPONSE, (repo.renew("test-token").exceptionOrNull() as AuthFailure).error)
+        api.renewResponse = errorResponse(401, "INVALID_AUTHENTICATION")
+        assertEquals(AuthError.INVALID_AUTHENTICATION, (repo.renew("test-token").exceptionOrNull() as AuthFailure).error)
+    }
+
     private class FakeApi : AuthApi {
         var acceptCalls = 0
         var acceptance: Response<Void> = Response.success<Void>(204, null)
@@ -137,6 +147,13 @@ class AuthRepositoryTest {
         override suspend fun dashboard(role: String, authorization: String): Response<String> {
             dashboardCalls.add(role to authorization)
             return dashboardResponse
+        }
+
+        var renewResponse: Response<com.campussphere.app.data.remote.dto.RenewedToken> =
+            Response.success(com.campussphere.app.data.remote.dto.RenewedToken("fresh-token"))
+        override suspend fun renew(authorization: String): Response<com.campussphere.app.data.remote.dto.RenewedToken> {
+            assertEquals("Bearer test-token", authorization)
+            return renewResponse
         }
 
         override suspend fun register(request: RegisterRequest): Response<String> = error("Unexpected registration")

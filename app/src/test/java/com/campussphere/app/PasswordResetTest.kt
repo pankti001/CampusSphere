@@ -244,6 +244,7 @@ class PasswordResetTest {
         override suspend fun register(request: RegisterRequest): Response<String> = fail()
         override suspend fun login(request: LoginRequest): Response<LoginResponse> = fail()
         override suspend fun status(authorization: String): Response<AccountStatusDto> = fail()
+        override suspend fun renew(authorization: String): Response<com.campussphere.app.data.remote.dto.RenewedToken> = fail()
         override suspend fun dashboard(role: String, authorization: String): Response<String> = fail()
         override suspend fun acceptCollegeInvitation(request: CollegeAdminInvitationAcceptance): Response<Void> = fail()
         override suspend fun departments(authorization: String): Response<List<DepartmentSummary>> = fail()

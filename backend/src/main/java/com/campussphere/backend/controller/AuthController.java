@@ -50,6 +50,12 @@ public class AuthController {
                 StudentAffiliationService.eligible(account));
     }
 
+    /** Swaps a valid sign-in token for a fresh one (used by the app to keep a remembered sign-in). */
+    @PostMapping("/renew")
+    public RenewedToken renew(@AuthenticationPrincipal Account account) {
+        return new RenewedToken(authService.renew(account.id()));
+    }
+
     @PostMapping("/faculty/reapply")
     public ResponseEntity<FacultyStatus> reapply(@AuthenticationPrincipal Account account) {
         var request = faculty.reapply(account.id());
@@ -60,4 +66,5 @@ public class AuthController {
     public record AccountStatus(boolean verified, Set<String> roles, FacultyStatus facultyRequest,
                                 CollegeScope college, boolean studentAffiliationEligible) {}
     public record FacultyStatus(Long id, FacultyAccessService.Status status) {}
+    public record RenewedToken(String token) {}
 }

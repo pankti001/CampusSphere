@@ -1,5 +1,6 @@
 package com.campussphere.app
 
+import com.campussphere.app.presentation.auth.viewmodel.followRenewal
 import com.campussphere.app.presentation.auth.viewmodel.isStaleWindow
 import com.campussphere.app.presentation.timetable.hhmm
 import org.junit.Assert.assertEquals
@@ -24,6 +25,14 @@ class StaleWindowTest {
     @Test fun aSignedOutWindowIsNeverStale() {
         assertFalse(isStaleWindow(null, null))
         assertFalse(isStaleWindow(null, "token-a"))
+    }
+
+    @Test fun aWindowFollowsARenewedSignInInsteadOfSigningOut() {
+        assertEquals("token-b", followRenewal("token-a", "token-a", "token-b"))
+        assertFalse(isStaleWindow(followRenewal("token-a", "token-a", "token-b"), "token-b"))
+        assertEquals("token-c", followRenewal("token-c", "token-a", "token-b"))
+        assertEquals("token-a", followRenewal("token-a", "token-a", null))
+        assertEquals(null, followRenewal(null, "token-a", "token-b"))
     }
 
     @Test fun lessonTimesDropTheSeconds() {

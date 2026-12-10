@@ -33,6 +33,9 @@ interface AuthApi {
     @POST("api/auth/password/reset")
     suspend fun resetPassword(@Body request: PasswordResetRequest): Response<ServerMessage>
 
+    @POST("api/auth/renew")
+    suspend fun renew(@Header("Authorization") authorization: String): Response<com.campussphere.app.data.remote.dto.RenewedToken>
+
     @GET("api/auth/status")
     suspend fun status(@Header("Authorization") authorization: String): Response<AccountStatusDto>
 

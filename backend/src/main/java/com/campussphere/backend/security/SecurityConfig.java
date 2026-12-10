@@ -83,7 +83,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/college/students", "/api/college/students/**",
                                 "/api/college/student-affiliation-requests",
                                 "/api/college/student-affiliation-requests/*/decision").hasRole("COLLEGE_ADMIN")
-                        .requestMatchers("/api/auth/status", "/api/auth/faculty/reapply",
+                        .requestMatchers("/api/auth/status", "/api/auth/renew", "/api/auth/faculty/reapply",
                                 "/api/auth/student-affiliation").authenticated()
                         .anyRequest().denyAll())
                 .addFilterBefore(filter, UsernamePasswordAuthenticationFilter.class)

@@ -24,6 +24,12 @@ class AuthRepository(private val authApi: AuthApi) {
         token.takeIf { !it.isNullOrBlank() } ?: throw AuthFailure(AuthError.INVALID_RESPONSE)
     }
 
+    /** Swaps a valid sign-in token for a fresh one, so a remembered sign-in does not run out. */
+    suspend fun renew(token: String): Result<String> = request {
+        val fresh = authApi.renew("Bearer $token").requireBody().token
+        fresh.takeIf { !it.isNullOrBlank() } ?: throw AuthFailure(AuthError.INVALID_RESPONSE)
+    }
+
     suspend fun account(token: String): Result<AuthorizedAccount> = request {
         val authorization = "Bearer $token"
         val status = authApi.status(authorization).requireBody()

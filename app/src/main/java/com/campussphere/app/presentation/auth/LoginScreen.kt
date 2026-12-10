@@ -38,7 +38,8 @@ fun LoginScreen(
 
     var email by remember { mutableStateOf(initialEmail) }
     var password by remember { mutableStateOf("") }
-    var rememberMe by remember { mutableStateOf(false) }
+    // On by default: the app stays signed in until Sign out. Untick it on a shared phone.
+    var rememberMe by remember { mutableStateOf(true) }
     var passwordVisible by remember { mutableStateOf(false) }
 
     val muted = MaterialTheme.colorScheme.onSurfaceVariant

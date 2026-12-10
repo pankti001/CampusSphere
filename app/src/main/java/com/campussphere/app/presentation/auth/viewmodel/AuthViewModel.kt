@@ -41,6 +41,8 @@ internal fun silentRefreshOutcome(result: Result<AuthorizedAccount>): SilentRefr
  */
 class ActiveSession {
     @Volatile var token: String? = null
+    /** The token that [token] replaced when a remembered sign-in was renewed, so other windows can follow it. */
+    @Volatile var renewedFrom: String? = null
 
     companion object {
         val shared = ActiveSession()
@@ -50,6 +52,13 @@ class ActiveSession {
 /** True when a window still shows an account whose sign-in the app no longer uses. */
 internal fun isStaleWindow(windowToken: String?, activeToken: String?): Boolean =
     windowToken != null && windowToken != activeToken
+
+/** A window still holding the token that was just renewed moves to the new one instead of signing out. */
+internal fun followRenewal(windowToken: String?, renewedFrom: String?, activeToken: String?): String? =
+    if (windowToken != null && windowToken == renewedFrom && activeToken != null) activeToken else windowToken
+
+/** How often an open app renews a remembered sign-in when it comes back to the screen. */
+internal const val RENEW_EVERY_MILLIS = 12L * 60 * 60 * 1000
 
 data class AuthUiState(
     val route: AuthRoute = AuthRoute.RESTORING,
@@ -73,6 +82,9 @@ class AuthViewModel(
     val uiState = _uiState.asStateFlow()
     private var token: String? = null
     private var silentCheck: Job? = null
+    /** True when this sign-in is saved on the phone ("Remember me"), so it is renewed to last until Sign out. */
+    private var remembered = false
+    private var lastRenewedAt = 0L
 
     init {
         restore()
@@ -115,8 +127,11 @@ class AuthViewModel(
         perform {
             val newToken = authRepository.login(request).getOrThrow()
             if (rememberMe) sessionStore.save(newToken)
+            remembered = rememberMe
+            lastRenewedAt = System.currentTimeMillis()
             token = newToken
             activeSession.token = newToken
+            activeSession.renewedFrom = null
             checkStatus(newToken)
         }
     }
@@ -129,6 +144,7 @@ class AuthViewModel(
      */
     fun refreshIfSignedIn() {
         val state = _uiState.value
+        token = followRenewal(token, activeSession.renewedFrom, activeSession.token)
         val current = token
         if (state.route == AuthRoute.ACCOUNT && !state.isLoading && isStaleWindow(current, activeSession.token)) {
             // Another window signed out or signed in as someone else: this window must not keep showing the old
@@ -138,6 +154,7 @@ class AuthViewModel(
             return
         }
         if (state.route != AuthRoute.ACCOUNT || state.isLoading || current == null || silentCheck?.isActive == true) return
+        if (System.currentTimeMillis() - lastRenewedAt > RENEW_EVERY_MILLIS) renewSaved(current)
         silentCheck = viewModelScope.launch {
             val outcome = try {
                 silentRefreshOutcome(authRepository.account(current))
@@ -211,11 +228,43 @@ class AuthViewModel(
         _uiState.value = AuthUiState(route = AuthRoute.RESTORING, isLoading = true)
         val saved = sessionStore.load()
         token = saved
+        remembered = saved != null
         if (saved != null) activeSession.token = saved
         if (saved == null) {
             _uiState.value = AuthUiState(route = AuthRoute.ONBOARDING)
         } else {
             checkStatus(saved)
+            // Opening the app with a saved sign-in swaps it for a fresh one, so it lasts until Sign out.
+            if (_uiState.value.route == AuthRoute.ACCOUNT) renewSaved(saved)
+        }
+    }
+
+    /**
+     * Swaps a remembered sign-in for a fresh token in the background and saves it. Any failure (no network,
+     * an older server) keeps the current token, which is still valid; the next opening tries again.
+     */
+    private fun renewSaved(old: String) {
+        if (!remembered) return
+        lastRenewedAt = System.currentTimeMillis()
+        viewModelScope.launch {
+            val fresh = try {
+                authRepository.renew(old).getOrNull()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } ?: return@launch
+            if (token != old || !remembered || activeSession.token != old) return@launch
+            try {
+                sessionStore.save(fresh)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return@launch
+            }
+            activeSession.renewedFrom = old
+            activeSession.token = fresh
+            token = fresh
         }
     }
 
@@ -232,11 +281,14 @@ class AuthViewModel(
 
     private suspend fun clearSession(error: AuthError? = null) {
         // A stale window only leaves; it must not delete the saved session or end the sign-in another window uses.
+        token = followRenewal(token, activeSession.renewedFrom, activeSession.token)
         val ownsActive = !isStaleWindow(token, activeSession.token ?: token)
         token = null
+        remembered = false
         _uiState.value = AuthUiState(route = AuthRoute.CLEAR_SESSION, isLoading = true)
         if (ownsActive) {
             activeSession.token = null
+            activeSession.renewedFrom = null
             sessionStore.clear()
         }
         _uiState.value = AuthUiState(route = AuthRoute.LOGIN, error = error)
