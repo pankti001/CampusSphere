@@ -20,8 +20,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.campussphere.app.data.remote.api.*
 import com.campussphere.app.data.repository.AttendanceRepository
+import com.campussphere.app.presentation.homework.DatePickField
+import com.campussphere.app.presentation.homework.TimePickField
+import com.campussphere.app.presentation.homework.pickedTime
+import com.campussphere.app.presentation.homework.timeText
 import com.campussphere.app.ui.brand.*
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 
 @Composable
@@ -418,27 +423,33 @@ private fun Enum<*>.label(): String = name.lowercase().replaceFirstChar { it.upp
 private fun NewSessionDialog(assignments: List<AttendanceAssignment>, close: () -> Unit,
                              create: (Long, String, String, String, String) -> Unit) {
     var selected by remember { mutableStateOf<AttendanceAssignment?>(null) }
-    var date by remember { mutableStateOf(LocalDate.now(ZoneId.of("Asia/Kolkata")).toString()) }
+    val now = LocalDateTime.now(ZoneId.of("Asia/Kolkata"))
+    var date by remember { mutableStateOf(now.toLocalDate().toString()) }
     var lecture by remember { mutableStateOf("1") }
-    var start by remember { mutableStateOf("") }
+    // The lecture is usually being taught right now, so it starts at the current time; the clock changes it.
+    var start by remember { mutableStateOf(timeText(now.toLocalTime())) }
     var end by remember { mutableStateOf("") }
     val input = selected?.let { attendanceCreate(it.id, date, lecture, start, end) }
+    val problem = lectureTimeProblem(date, start, end, now)
     AlertDialog(onDismissRequest = close, title = { Text("Open lecture") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Choice("Assigned class", selected?.let { "${it.subject} · ${it.division}" },
                 assignments.map { it to "${it.subject} · ${it.division} · ${it.semester} · ${it.program}" },
                 onChoose = { selected = it })
-            AttendanceField(date, { date = it }, "Lecture date (YYYY-MM-DD)")
+            DatePickField(date, "Lecture date") { date = it }
             AttendanceField(lecture, { lecture = it }, "Lecture number (1–99)")
-            AttendanceField(start, { start = it }, "Start time (optional, HH:MM)")
-            AttendanceField(end, { end = it }, "End time (optional, HH:MM)")
-            if (selected != null && input == null) {
-                MessageBanner("Check the date, lecture number and time range.", MessageKind.Error)
+            TimePickField(start, "Start time", now.toLocalTime()) { start = it }
+            TimePickField(end, "End time (optional)", suggestedEnd(pickedTime(start) ?: now.toLocalTime()), "Not set") { end = it }
+            if (end.isNotBlank()) TextButton(onClick = { end = "" }) { Text("Clear end time") }
+            if (problem != null) MessageBanner(problem, MessageKind.Error)
+            else if (selected == null) MessageBanner("Choose the assigned class to load its students.", MessageKind.Info)
+            else if (selected != null && input == null) {
+                MessageBanner("Enter a lecture number from 1 to 99.", MessageKind.Error)
             }
         }
     }, confirmButton = {
         TextButton(onClick = { input?.let { create(it.assignmentId, date, lecture, start, end) } },
-            enabled = input != null) { Text("Load roster") }
+            enabled = input != null && problem == null) { Text("Load roster") }
     }, dismissButton = { TextButton(onClick = close) { Text("Cancel") } })
 }
 

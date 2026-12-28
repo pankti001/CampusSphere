@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 
 enum class AttendanceMode { FACULTY, STUDENT, ADMIN }
@@ -204,6 +205,22 @@ internal class AttendanceViewModel(
     }
 
     companion object { private const val PAGE_SIZE = 50 }
+}
+
+/** Where the end clock opens: one hour after the start, but never past midnight (a lecture ends on its own day). */
+internal fun suggestedEnd(start: LocalTime): LocalTime = start.plusHours(1).takeIf { it > start } ?: LocalTime.of(23, 59)
+
+/** Why these times can't be used, or null. The server also refuses a lecture that hasn't started yet. */
+internal fun lectureTimeProblem(date: String, start: String, end: String, now: LocalDateTime): String? {
+    val day = runCatching { LocalDate.parse(date) }.getOrNull() ?: return "Choose the lecture date."
+    val from = runCatching { LocalTime.parse(start) }.getOrNull()
+    val to = runCatching { LocalTime.parse(end) }.getOrNull()
+    return when {
+        day > now.toLocalDate() -> "Choose today or an earlier date."
+        from != null && day.atTime(from) > now -> "The start time can't be later than now."
+        to != null && (from == null || to <= from) -> "The end time must be after the start time, on the same day. 12:00 AM is midnight, the next day."
+        else -> null
+    }
 }
 
 internal fun attendanceCreate(assignment: Long, date: String, lecture: String, start: String, end: String): AttendanceCreate? {

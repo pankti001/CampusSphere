@@ -34,7 +34,6 @@ internal fun timeText(time: LocalTime): String = "%02d:%02d".format(time.hour, t
  * A date and a time chosen from a calendar and a clock, never typed. Tapping a field opens its picker.
  * [clearable] adds a button that empties both (for optional dates such as "issue now").
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DateTimePickRow(date: String, time: String, enabled: Boolean, defaultTime: LocalTime,
                              onDate: (String) -> Unit, onTime: (String) -> Unit, clearable: Boolean = false,
@@ -55,38 +54,64 @@ internal fun DateTimePickRow(date: String, time: String, enabled: Boolean, defau
         }
     }
 
-    if (pickDate) {
-        val initial = pickedDate(date) ?: LocalDate.now()
-        val state = rememberDatePickerState(
-            initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-        DatePickerDialog(
-            onDismissRequest = { pickDate = false },
-            confirmButton = {
-                TextButton({
-                    state.selectedDateMillis?.let { millis ->
-                        onDate(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toString())
-                        // A new date with no time yet gets the usual time, so the form is complete.
-                        if (time.isBlank()) onTime(timeText(defaultTime))
-                    }
-                    pickDate = false
-                }) { Text("OK") }
-            },
-            dismissButton = { TextButton({ pickDate = false }) { Text("Cancel") } },
-        ) { DatePicker(state) }
+    if (pickDate) CalendarDialog(pickedDate(date) ?: LocalDate.now(), { pickDate = false }) {
+        onDate(it)
+        // A new date with no time yet gets the usual time, so the form is complete.
+        if (time.isBlank()) onTime(timeText(defaultTime))
     }
-    if (pickTime) {
-        val initial = pickedTime(time) ?: defaultTime
-        val state = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = false)
-        AlertDialog(
-            onDismissRequest = { pickTime = false },
-            confirmButton = {
-                TextButton({ onTime(timeText(LocalTime.of(state.hour, state.minute))); pickTime = false }) { Text("OK") }
-            },
-            dismissButton = { TextButton({ pickTime = false }) { Text("Cancel") } },
-            title = { Text("Choose time") },
-            text = { TimePicker(state) },
-        )
-    }
+    if (pickTime) ClockDialog(pickedTime(time) ?: defaultTime, { pickTime = false }, onTime)
+}
+
+/** One date chosen from a calendar, never typed. */
+@Composable
+internal fun DatePickField(date: String, label: String, onDate: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    PickField(showDate(date), label, CampusIcons.Calendar, "Choose date", true, Modifier.fillMaxWidth()) { open = true }
+    if (open) CalendarDialog(pickedDate(date) ?: LocalDate.now(), { open = false }, onDate)
+}
+
+/** One time chosen from a clock, never typed. The clock opens at the chosen time, or at [initial] when none is set. */
+@Composable
+internal fun TimePickField(time: String, label: String, initial: LocalTime, emptyText: String = "Choose",
+                           onTime: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    PickField(if (time.isBlank()) emptyText else showTime(time), label, CampusIcons.Clock, "Choose time", true,
+        Modifier.fillMaxWidth()) { open = true }
+    if (open) ClockDialog(pickedTime(time) ?: initial, { open = false }, onTime)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CalendarDialog(initial: LocalDate, close: () -> Unit, onDate: (String) -> Unit) {
+    val state = rememberDatePickerState(
+        initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    DatePickerDialog(
+        onDismissRequest = close,
+        confirmButton = {
+            TextButton({
+                state.selectedDateMillis?.let { millis ->
+                    onDate(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toString())
+                }
+                close()
+            }) { Text("OK") }
+        },
+        dismissButton = { TextButton(close) { Text("Cancel") } },
+    ) { DatePicker(state) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ClockDialog(initial: LocalTime, close: () -> Unit, onTime: (String) -> Unit) {
+    val state = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = false)
+    AlertDialog(
+        onDismissRequest = close,
+        confirmButton = {
+            TextButton({ onTime(timeText(LocalTime.of(state.hour, state.minute))); close() }) { Text("OK") }
+        },
+        dismissButton = { TextButton(close) { Text("Cancel") } },
+        title = { Text("Choose time") },
+        text = { TimePicker(state) },
+    )
 }
 
 /** A read-only field that opens a picker when tapped (no keyboard). */

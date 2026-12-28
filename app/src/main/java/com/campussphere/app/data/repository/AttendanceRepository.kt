@@ -10,7 +10,7 @@ class AttendanceFailure(val status: Int, message: String) : Exception(message)
 class AttendanceRepository(private val api: AttendanceApi) {
     suspend fun assignments(auth: String) = api.assignments(auth).data()
     suspend fun sessions(auth: String, page: Int) = api.sessions(auth, page).data()
-    suspend fun create(auth: String, input: AttendanceCreate) = api.create(auth, input).data()
+    suspend fun create(auth: String, input: AttendanceCreate) = api.create(auth, input).data(opening = true)
     suspend fun session(auth: String, id: Long, admin: Boolean) =
         (if (admin) api.adminSession(auth, id) else api.facultySession(auth, id)).data()
     suspend fun save(auth: String, id: Long, input: AttendanceMarks, submit: Boolean) =
@@ -27,11 +27,16 @@ class AttendanceRepository(private val api: AttendanceApi) {
     suspend fun lock(auth: String, id: Long, revision: Long) = api.lock(auth, id, AttendanceRevision(revision)).data()
     suspend fun audit(auth: String, id: Long, page: Int) = api.audit(auth, id, page).data()
 
-    private fun <T> Response<T>.data(): T {
+    /** [opening] a lecture: the same codes then mean the class had no students, or was not yet the teacher's, at the start time. */
+    private fun <T> Response<T>.data(opening: Boolean = false): T {
         if (isSuccessful) return body() ?: throw IOException("CampusSphere returned no attendance data.")
         val code = runCatching {
             errorBody()?.use { JsonParser.parseString(it.string()).asJsonObject.get("code")?.asString }
         }.getOrNull()
+        if (opening && code == "ATTENDANCE_ROSTER_INVALID") throw AttendanceFailure(code(),
+            "No students were in this class at the start time. Ask your College Admin to enroll students in it, then open the lecture again with a later start time.")
+        if (opening && code == "ATTENDANCE_NOT_FOUND") throw AttendanceFailure(code(),
+            "This class was not assigned to you yet at the start time. Choose a later start time.")
         throw AttendanceFailure(code(), when (code) {
             "ATTENDANCE_NOT_FOUND" -> "This session or assignment is no longer available."
             "ATTENDANCE_SESSION_CONFLICT" -> "This lecture already has a session. Open it from history."

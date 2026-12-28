@@ -26,6 +26,23 @@ class AttendanceApiContractTest {
         assertNull(attendanceCreate(5, "2026-11-25", "2", "", "09:00"))
     }
 
+    @Test fun lectureTimesMayNotBeInTheFutureOrEndBeforeTheyStart() {
+        val now = java.time.LocalDateTime.of(2026, 12, 29, 10, 30, 20)
+        fun problem(date: String, start: String, end: String = "") =
+            com.campussphere.app.presentation.attendance.lectureTimeProblem(date, start, end, now)
+        assertNull(problem("2026-12-29", "10:30"))
+        assertNull(problem("2026-12-29", "10:30", "11:30"))
+        assertNull(problem("2026-12-28", "15:00"))
+        assertEquals("The start time can't be later than now.", problem("2026-12-29", "10:31"))
+        assertEquals("Choose today or an earlier date.", problem("2026-12-30", "09:00"))
+        val badEnd = "The end time must be after the start time, on the same day. 12:00 AM is midnight, the next day."
+        assertEquals(badEnd, problem("2026-12-29", "10:00", "10:00"))
+        assertEquals(badEnd, problem("2026-12-28", "23:13", "00:00"))
+        val end = { time: java.time.LocalTime -> com.campussphere.app.presentation.attendance.suggestedEnd(time) }
+        assertEquals(java.time.LocalTime.of(11, 30), end(java.time.LocalTime.of(10, 30)))
+        assertEquals(java.time.LocalTime.of(23, 59), end(java.time.LocalTime.of(23, 13)))
+    }
+
     @Test fun draftAndSubmissionCarryTheRevisionAndRosterButNoFacultyOrCollegeId() = runBlocking {
         val calls = mutableListOf<String>()
         val repository = repo { request ->
@@ -61,6 +78,16 @@ class AttendanceApiContractTest {
         assertEquals(409, failure.status)
         assertTrue(failure.message.orEmpty().contains("Refresh"))
         assertFalse(failure.message.orEmpty().contains("private body"))
+    }
+
+    @Test fun openingALectureForAnEmptyClassSaysThereAreNoStudents() = runBlocking {
+        val repository = repo { 400 to """{"code":"ATTENDANCE_ROSTER_INVALID","message":"private body"}""" }
+        val opening = runCatching { repository.create("Bearer synthetic", AttendanceCreate(5, "2026-12-28", 1, "10:00", null)) }
+            .exceptionOrNull() as AttendanceFailure
+        assertTrue(opening.message.orEmpty().startsWith("No students were in this class at the start time."))
+        val saving = runCatching { repository.save("Bearer synthetic", 7, AttendanceMarks(3, emptyList()), true) }
+            .exceptionOrNull() as AttendanceFailure
+        assertTrue(saving.message.orEmpty().contains("mark every student"))
     }
 
     private fun repo(options: (okhttp3.Request) -> Pair<Int, String>): AttendanceRepository {
