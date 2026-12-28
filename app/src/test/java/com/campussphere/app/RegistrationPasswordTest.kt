@@ -7,6 +7,8 @@ import org.junit.Test
 class RegistrationPasswordTest {
     @Test fun checksLengthAndConfirmation() {
         assertFalse(validRegistrationPassword("short","short"))
+        assertFalse(validRegistrationPassword("a".repeat(7),"a".repeat(7)))
+        assertTrue(validRegistrationPassword("a".repeat(8),"a".repeat(8)))
         assertFalse(validRegistrationPassword(" ".repeat(12)," ".repeat(12)))
         assertFalse(validRegistrationPassword("a".repeat(12),"b".repeat(12)))
         assertTrue(validRegistrationPassword("a".repeat(12),"a".repeat(12)))

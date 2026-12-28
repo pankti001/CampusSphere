@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 import retrofit2.HttpException
 
 internal fun validRegistrationPassword(password: String, confirmation: String) =
-    password.isNotBlank() && password.length >= 12 && password.toByteArray().size <= 72 && password == confirmation
+    password.isNotBlank() && password.length >= 8 && password.toByteArray().size <= 72 && password == confirmation
 
 internal fun registrationSubmissionError(failure: Exception): String {
     val recovery = "Both password fields were cleared."
@@ -77,7 +77,7 @@ fun CollegeApplicationScreen(api: CollegeRegistrationApi, back: () -> Unit) {
                                 }),visualTransformation=if (i>=6) PasswordVisualTransformation() else VisualTransformation.None)
                         }
                         if (range.last == 7) {
-                            Text("Use at least 12 characters and at most 72 UTF-8 bytes.",
+                            Text("Use at least 8 characters and at most 72 UTF-8 bytes.",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }

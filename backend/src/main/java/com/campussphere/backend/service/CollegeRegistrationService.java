@@ -21,7 +21,7 @@ public class CollegeRegistrationService {
             @NotBlank @Pattern(regexp="[A-Za-z0-9][A-Za-z0-9_-]{0,29}") String code,
             @Size(max=250) @Pattern(regexp="https?://[^\\s/@?#]+(?:/[^\\s]*)?") String website,
             @NotBlank @Size(max=100) String fullName, @NotBlank @Email @Size(max=150) String email,
-            @NotBlank @Size(max=100) String position, @NotBlank @Size(min=12,max=72) String password) {
+            @NotBlank @Size(max=100) String position, @NotBlank @Size(min=8,max=72) String password) {
         public Application {
             name = name == null ? null : name.strip();
             code = code == null ? null : code.strip();
