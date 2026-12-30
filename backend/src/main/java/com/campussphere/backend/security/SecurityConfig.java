@@ -52,6 +52,7 @@ public class SecurityConfig {
                         // request that already passed the rules below on its first dispatch.
                         .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/college-registration-requests", "/api/auth/register", "/api/auth/login",
+                                "/api/auth/google", "/api/auth/google/register",
                                 "/api/auth/college-admin-invitations/accept", "/api/auth/password/forgot",
                                 "/api/auth/password/reset").permitAll()
                         // Spring's error page: without this an unexpected server error (500) reached the app as

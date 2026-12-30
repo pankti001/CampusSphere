@@ -1,6 +1,7 @@
 package com.campussphere.backend.service;
 
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.dao.DataIntegrityViolationException;
@@ -82,6 +83,18 @@ public class AuthService {
         String token = jwtService.generateToken(user.getEmail(), user.getId());
         return new LoginResponse(token, user.getId(), user.getFullName(), user.getEmail(),
                 accessPolicy.account(user).roles());
+    }
+
+    /**
+     * A sign-in token for the account with this email, or empty when there is none. Only for an email address that
+     * was already proven another way (Google sign-in); it does not ask for the password.
+     */
+    @Transactional(readOnly = true)
+    Optional<String> signInByEmail(String email) {
+        return users.findByEmail(email).map(user -> {
+            if (!Boolean.TRUE.equals(user.getIsActive())) throw ApiError.INVALID_AUTHENTICATION.exception();
+            return jwtService.generateToken(user.getEmail(), user.getId());
+        });
     }
 
     /**

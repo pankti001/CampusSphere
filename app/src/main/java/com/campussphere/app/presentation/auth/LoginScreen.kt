@@ -33,7 +33,9 @@ fun LoginScreen(
     /** Gets the email typed so far, so the reset screen can start with it. */
     onForgotPassword: (String) -> Unit,
     onRegisterCollege: () -> Unit = {}, onAcceptInvitation: () -> Unit = {},
-    initialEmail: String = ""
+    initialEmail: String = "",
+    /** Gets the "Remember me" choice. Null hides the Google button. */
+    onGoogle: ((Boolean) -> Unit)? = null
 ) {
 
     var email by remember { mutableStateOf(initialEmail) }
@@ -148,6 +150,25 @@ fun LoginScreen(
             onClick = { onLogin(email.trim(), password, rememberMe) },
             enabled = !isLoading && email.isNotBlank() && password.isNotBlank()
         )
+
+        if (onGoogle != null) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+                Text("or", Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall, color = muted)
+                HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            OutlinedButton(
+                onClick = { onGoogle(rememberMe) },
+                enabled = !isLoading,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = Brand.Navy)
+            ) {
+                Icon(androidx.compose.ui.res.painterResource(com.campussphere.app.R.drawable.ic_google),
+                    contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("Continue with Google", fontWeight = FontWeight.SemiBold)
+            }
+        }
 
         Spacer(modifier = Modifier.height(12.dp))
 

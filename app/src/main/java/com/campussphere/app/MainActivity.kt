@@ -75,6 +75,10 @@ import com.campussphere.app.data.remote.dto.RegisterRequest
 import com.campussphere.app.data.repository.AuthRepository
 import com.campussphere.app.presentation.auth.ForgotPasswordScreen
 import com.campussphere.app.presentation.auth.LoginScreen
+import com.campussphere.app.presentation.auth.GoogleAccountPicker
+import com.campussphere.app.presentation.auth.GooglePick
+import com.campussphere.app.presentation.auth.GoogleProfileScreen
+import kotlinx.coroutines.launch
 import com.campussphere.app.presentation.auth.RegisterScreen
 import com.campussphere.app.presentation.auth.SessionScreen
 import com.campussphere.app.presentation.auth.viewmodel.AuthRoute
@@ -163,7 +167,8 @@ class MainActivity : ComponentActivity() {
                 val resetState by passwordReset.state.collectAsStateWithLifecycle()
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { auth.refreshIfSignedIn() }
 
-                BackHandler(state.route == AuthRoute.REGISTER || state.route == AuthRoute.ACCEPT_INVITATION) {
+                BackHandler(state.route == AuthRoute.REGISTER || state.route == AuthRoute.ACCEPT_INVITATION ||
+                    state.route == AuthRoute.GOOGLE_PROFILE) {
                     if (!state.isLoading) auth.showLogin()
                 }
                 // Back from the code step returns to the email step; from the email step, to sign in.
@@ -179,7 +184,8 @@ class MainActivity : ComponentActivity() {
                     passwordReset.close()
                 }
                 LaunchedEffect(state.route, state.registrationComplete, state.invitationAccepted, state.error, state.notice) {
-                    val canToast = state.route == AuthRoute.LOGIN || state.route == AuthRoute.REGISTER
+                    val canToast = state.route == AuthRoute.LOGIN || state.route == AuthRoute.REGISTER ||
+                        state.route == AuthRoute.GOOGLE_PROFILE
                     val message = when {
                         state.registrationComplete -> "Registration successful"
                         state.invitationAccepted -> "Invitation accepted. Sign in with your invited email."
@@ -197,7 +203,9 @@ class MainActivity : ComponentActivity() {
                 // Dark bar icons over the light welcome, sign-in and register screens; otherwise they follow the theme.
                 com.campussphere.app.ui.theme.SystemBarIcons(dark = !androidx.compose.foundation.isSystemInDarkTheme() ||
                     (!application && state.route in setOf(AuthRoute.ONBOARDING, AuthRoute.LOGIN, AuthRoute.REGISTER,
-                        AuthRoute.FORGOT_PASSWORD)))
+                        AuthRoute.FORGOT_PASSWORD, AuthRoute.GOOGLE_PROFILE)))
+                val googleScope = androidx.compose.runtime.rememberCoroutineScope()
+                var choosingGoogle by androidx.compose.runtime.remember { mutableStateOf(false) }
                 if (state.route == AuthRoute.LOGIN && application) {
                     com.campussphere.app.presentation.auth.CollegeApplicationScreen(registrationApi) { application = false }
                     return@CampusSphereTheme
@@ -209,7 +217,7 @@ class MainActivity : ComponentActivity() {
                     // colours too; otherwise in dark mode the typed text and labels turn light grey and vanish.
                     AuthRoute.ONBOARDING -> com.campussphere.app.ui.theme.LightBrandScreen { OnboardingScreen(onGetStarted = auth::showLogin) }
                     AuthRoute.LOGIN -> com.campussphere.app.ui.theme.LightBrandScreen { LoginScreen(
-                        isLoading = state.isLoading,
+                        isLoading = state.isLoading || choosingGoogle,
                         onLogin = { email, password, rememberMe ->
                             auth.login(LoginRequest(email.trim(), password), rememberMe)
                         },
@@ -219,8 +227,29 @@ class MainActivity : ComponentActivity() {
                             passwordReset.open(email)
                             auth.showForgotPassword()
                         },
-                        initialEmail = state.loginEmail
+                        initialEmail = state.loginEmail,
+                        onGoogle = if (!GoogleAccountPicker.available) null else ({ rememberMe ->
+                            choosingGoogle = true
+                            googleScope.launch {
+                                val pick = try {
+                                    GoogleAccountPicker.pick(this@MainActivity)
+                                } finally {
+                                    choosingGoogle = false
+                                }
+                                when (pick) {
+                                    is GooglePick.Chosen -> auth.googleSignIn(pick.idToken, rememberMe)
+                                    is GooglePick.Failed -> Toast.makeText(this@MainActivity, pick.message, Toast.LENGTH_LONG).show()
+                                    GooglePick.Cancelled -> Unit
+                                }
+                            }
+                        })
                     ) }
+                    AuthRoute.GOOGLE_PROFILE -> com.campussphere.app.ui.theme.LightBrandScreen {
+                        // Kept while the screen fades out, when the state has already moved on.
+                        val person = androidx.compose.runtime.remember { state.newGooglePerson }
+                        GoogleProfileScreen(person?.name.orEmpty(), person?.email.orEmpty(), state.isLoading,
+                            onCreate = auth::googleRegister, onCancel = auth::showLogin)
+                    }
                     AuthRoute.FORGOT_PASSWORD -> com.campussphere.app.ui.theme.LightBrandScreen { ForgotPasswordScreen(
                         state = resetState,
                         resendSecondsLeft = passwordReset::resendSecondsLeft,

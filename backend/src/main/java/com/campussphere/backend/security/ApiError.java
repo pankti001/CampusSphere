@@ -105,6 +105,8 @@ public enum ApiError {
     DEPARTMENT_INACTIVE(HttpStatus.CONFLICT, "This department is inactive. Reactivate it before adding programs, people or classes to it."),
     ACADEMIC_DATES_INVALID(HttpStatus.BAD_REQUEST, "Enter both dates or neither: the end after the start, within about a year, and inside the academic year."),
     DEPARTMENT_CODE_CONFLICT(HttpStatus.CONFLICT, "A department already uses that code."),
+    GOOGLE_SIGN_IN_UNAVAILABLE(HttpStatus.CONFLICT, "Google sign-in isn't available right now. Sign in with your email and password."),
+    GOOGLE_EMAIL_NOT_SUPPORTED(HttpStatus.CONFLICT, "Use a Gmail or college Google account, or register with your email and a password."),
     REGISTRATION_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "Public registration is available only to Students and Faculty applicants."),
     ACCOUNT_ALREADY_EXISTS(HttpStatus.CONFLICT, "An account already uses the supplied email or phone."),
     STUDENT_NOT_FOUND(HttpStatus.NOT_FOUND, "The student was not found."),

@@ -230,7 +230,7 @@ fun RegisterScreen(
 
 /** One choice of the "Register as" group; the whole row is tappable. */
 @Composable
-private fun RoleOption(text: String, selected: Boolean, modifier: Modifier = Modifier, onSelect: () -> Unit) {
+internal fun RoleOption(text: String, selected: Boolean, modifier: Modifier = Modifier, onSelect: () -> Unit) {
     Row(
         modifier = modifier
             .heightIn(min = 48.dp)

@@ -16,6 +16,14 @@ val releaseApiUrl = providers.gradleProperty("campusSphereReleaseApiUrl")
         uri.toASCIIString()
     }
 
+// "Continue with Google": the web client ID from Google Cloud. It is not a secret. Without it the button is hidden.
+val googleWebClientId = providers.gradleProperty("campusSphereGoogleWebClientId").orElse("").map { value ->
+    require(value.isEmpty() || value.matches(Regex("[0-9A-Za-z-]+\\.apps\\.googleusercontent\\.com"))) {
+        "campusSphereGoogleWebClientId must look like 123-abc.apps.googleusercontent.com"
+    }
+    value
+}
+
 android {
     namespace = "com.campussphere.app"
     compileSdk {
@@ -30,6 +38,7 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${googleWebClientId.get()}\"")
     }
 
     buildTypes {
@@ -76,6 +85,10 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    // Continue with Google (Android Credential Manager)
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     // Retrofit - API communication
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")

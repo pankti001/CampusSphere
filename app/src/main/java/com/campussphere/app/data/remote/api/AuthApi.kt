@@ -27,6 +27,14 @@ interface AuthApi {
     @POST("api/auth/login")
     suspend fun login(@Body request: LoginRequest): Response<LoginResponse>
 
+    @POST("api/auth/google")
+    suspend fun google(@Body request: com.campussphere.app.data.remote.dto.GoogleSignInRequest):
+        Response<com.campussphere.app.data.remote.dto.GoogleSignInResponse>
+
+    @POST("api/auth/google/register")
+    suspend fun googleRegister(@Body request: com.campussphere.app.data.remote.dto.GoogleRegisterRequest):
+        Response<com.campussphere.app.data.remote.dto.GoogleSignInResponse>
+
     @POST("api/auth/password/forgot")
     suspend fun requestPasswordReset(@Body request: PasswordResetCodeRequest): Response<ServerMessage>
 

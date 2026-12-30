@@ -5,11 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.campussphere.app.data.local.SessionStore
 import com.campussphere.app.data.remote.dto.LoginRequest
 import com.campussphere.app.data.remote.dto.CollegeAdminInvitationAcceptance
+import com.campussphere.app.data.remote.dto.GoogleRegisterRequest
 import com.campussphere.app.data.remote.dto.RegisterRequest
 import com.campussphere.app.data.repository.AuthError
 import com.campussphere.app.data.repository.AuthFailure
 import com.campussphere.app.data.repository.AuthRepository
 import com.campussphere.app.data.repository.AuthorizedAccount
+import com.campussphere.app.data.repository.GoogleResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +20,7 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 import java.security.GeneralSecurityException
 
-enum class AuthRoute { RESTORING, ONBOARDING, LOGIN, REGISTER, ACCEPT_INVITATION, FORGOT_PASSWORD, ACCOUNT, RETRY_SESSION, CLEAR_SESSION }
+enum class AuthRoute { RESTORING, ONBOARDING, LOGIN, REGISTER, ACCEPT_INVITATION, FORGOT_PASSWORD, GOOGLE_PROFILE, ACCOUNT, RETRY_SESSION, CLEAR_SESSION }
 
 /** What a background account check on resume should do. */
 internal sealed interface SilentRefresh {
@@ -70,7 +72,9 @@ data class AuthUiState(
     /** Email to fill in on the sign-in screen, for example after a password reset. */
     val loginEmail: String = "",
     /** A one-off message from the server to show on the sign-in screen. */
-    val notice: String? = null
+    val notice: String? = null,
+    /** Someone who came in with Google for the first time and still has to choose Student or Faculty. */
+    val newGooglePerson: GoogleResult.NewPerson? = null
 )
 
 class AuthViewModel(
@@ -85,6 +89,7 @@ class AuthViewModel(
     /** True when this sign-in is saved on the phone ("Remember me"), so it is renewed to last until Sign out. */
     private var remembered = false
     private var lastRenewedAt = 0L
+    private var rememberNewGooglePerson = true
 
     init {
         restore()
@@ -125,15 +130,44 @@ class AuthViewModel(
     fun login(request: LoginRequest, rememberMe: Boolean) {
         if (_uiState.value.route != AuthRoute.LOGIN) return
         perform {
-            val newToken = authRepository.login(request).getOrThrow()
-            if (rememberMe) sessionStore.save(newToken)
-            remembered = rememberMe
-            lastRenewedAt = System.currentTimeMillis()
-            token = newToken
-            activeSession.token = newToken
-            activeSession.renewedFrom = null
-            checkStatus(newToken)
+            startSession(authRepository.login(request).getOrThrow(), rememberMe)
         }
+    }
+
+    /** Continue with Google: signs in, or opens the short form when this Google email has no account yet. */
+    fun googleSignIn(idToken: String, rememberMe: Boolean) {
+        if (_uiState.value.route != AuthRoute.LOGIN) return
+        perform {
+            when (val result = authRepository.google(idToken).getOrThrow()) {
+                is GoogleResult.SignedIn -> startSession(result.token, rememberMe)
+                is GoogleResult.NewPerson -> {
+                    rememberNewGooglePerson = rememberMe
+                    _uiState.value = AuthUiState(route = AuthRoute.GOOGLE_PROFILE, newGooglePerson = result)
+                }
+            }
+        }
+    }
+
+    fun googleRegister(role: String, phone: String, collegeCode: String?) {
+        val person = _uiState.value.newGooglePerson ?: return
+        perform {
+            val result = authRepository.googleRegister(GoogleRegisterRequest(person.idToken, role, phone, collegeCode))
+            if (result.isFailure && result.error() == AuthError.INVALID_AUTHENTICATION) {
+                // Google's token lasts about an hour. If the form stayed open longer, choose the account again.
+                _uiState.value = AuthUiState(route = AuthRoute.LOGIN,
+                    notice = "Your Google sign-in timed out. Tap Continue with Google again.")
+            } else startSession(result.getOrThrow(), rememberNewGooglePerson)
+        }
+    }
+
+    private suspend fun startSession(newToken: String, rememberMe: Boolean) {
+        if (rememberMe) sessionStore.save(newToken)
+        remembered = rememberMe
+        lastRenewedAt = System.currentTimeMillis()
+        token = newToken
+        activeSession.token = newToken
+        activeSession.renewedFrom = null
+        checkStatus(newToken)
     }
 
     /**
@@ -297,7 +331,7 @@ class AuthViewModel(
     private fun goTo(route: AuthRoute) {
         val state = _uiState.value
         if (!state.isLoading && state.route in setOf(AuthRoute.ONBOARDING, AuthRoute.LOGIN, AuthRoute.REGISTER, AuthRoute.ACCEPT_INVITATION,
-                AuthRoute.FORGOT_PASSWORD)) {
+                AuthRoute.FORGOT_PASSWORD, AuthRoute.GOOGLE_PROFILE)) {
             _uiState.value = AuthUiState(route = route)
         }
     }

@@ -13,6 +13,8 @@ import com.campussphere.app.data.repository.AuthError
 import com.campussphere.app.data.repository.AuthFailure
 import com.campussphere.app.data.repository.AuthRepository
 import com.campussphere.app.data.repository.DashboardRole
+import com.campussphere.app.data.repository.GoogleResult
+import com.campussphere.app.presentation.auth.googleProfileProblem
 import kotlinx.coroutines.runBlocking
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
@@ -22,6 +24,29 @@ import org.junit.Test
 import retrofit2.Response
 
 class AuthRepositoryTest {
+    @Test
+    fun googleSignsInAKnownPersonAndAsksANewOneToFinish() = runBlocking {
+        val api = FakeApi()
+        val repository = AuthRepository(api)
+        assertEquals(GoogleResult.NewPerson("id-token", "Dev Patel", "dev@gmail.com"), repository.google("id-token").getOrThrow())
+        api.googleResponse = Response.success(com.campussphere.app.data.remote.dto.GoogleSignInResponse("jwt", "Dev Patel", "dev@gmail.com"))
+        assertEquals(GoogleResult.SignedIn("jwt"), repository.google("id-token").getOrThrow())
+        assertEquals("jwt", repository.googleRegister(com.campussphere.app.data.remote.dto.GoogleRegisterRequest("id-token", "STUDENT", "9876543210")).getOrThrow())
+        for ((code, expected) in listOf("GOOGLE_SIGN_IN_UNAVAILABLE" to AuthError.GOOGLE_SIGN_IN_UNAVAILABLE,
+                "GOOGLE_EMAIL_NOT_SUPPORTED" to AuthError.GOOGLE_EMAIL_NOT_SUPPORTED)) {
+            api.googleResponse = errorResponse(409, code)
+            assertEquals(expected, (repository.google("id-token").exceptionOrNull() as AuthFailure).error)
+        }
+    }
+
+    @Test
+    fun theGoogleFormAsksOnlyForWhatIsMissing() {
+        assertEquals("Enter a valid 10-digit phone number", googleProfileProblem("STUDENT", "98765", ""))
+        assertNull(googleProfileProblem("STUDENT", "9876543210", ""))
+        assertEquals("Enter a valid college code", googleProfileProblem("FACULTY", "9876543210", " "))
+        assertNull(googleProfileProblem("FACULTY", "9876543210", " KS001 "))
+    }
+
     @Test
     fun restrictedAccountsNeverCallADashboard() = runBlocking {
         val api = FakeApi()
@@ -157,6 +182,11 @@ class AuthRepositoryTest {
         }
 
         override suspend fun register(request: RegisterRequest): Response<String> = error("Unexpected registration")
+        var googleResponse: Response<com.campussphere.app.data.remote.dto.GoogleSignInResponse> = Response.success(com.campussphere.app.data.remote.dto.GoogleSignInResponse(null, "Dev Patel", "dev@gmail.com"))
+        override suspend fun google(request: com.campussphere.app.data.remote.dto.GoogleSignInRequest):
+            Response<com.campussphere.app.data.remote.dto.GoogleSignInResponse> = googleResponse
+        override suspend fun googleRegister(request: com.campussphere.app.data.remote.dto.GoogleRegisterRequest):
+            Response<com.campussphere.app.data.remote.dto.GoogleSignInResponse> = googleResponse
         override suspend fun login(request: LoginRequest): Response<LoginResponse> = error("Unexpected login")
         override suspend fun reapply(authorization: String): Response<FacultyRequestDto> = error("Unexpected reapplication")
         override suspend fun requestPasswordReset(request: com.campussphere.app.data.remote.dto.PasswordResetCodeRequest):

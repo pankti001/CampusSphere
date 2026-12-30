@@ -242,6 +242,10 @@ class PasswordResetTest {
         }
 
         override suspend fun register(request: RegisterRequest): Response<String> = fail()
+        override suspend fun google(request: com.campussphere.app.data.remote.dto.GoogleSignInRequest):
+            Response<com.campussphere.app.data.remote.dto.GoogleSignInResponse> = error("Unexpected Google sign-in")
+        override suspend fun googleRegister(request: com.campussphere.app.data.remote.dto.GoogleRegisterRequest):
+            Response<com.campussphere.app.data.remote.dto.GoogleSignInResponse> = error("Unexpected Google registration")
         override suspend fun login(request: LoginRequest): Response<LoginResponse> = fail()
         override suspend fun status(authorization: String): Response<AccountStatusDto> = fail()
         override suspend fun renew(authorization: String): Response<com.campussphere.app.data.remote.dto.RenewedToken> = fail()

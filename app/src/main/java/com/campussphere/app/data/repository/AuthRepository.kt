@@ -1,6 +1,8 @@
 package com.campussphere.app.data.repository
 
 import com.campussphere.app.data.remote.api.AuthApi
+import com.campussphere.app.data.remote.dto.GoogleRegisterRequest
+import com.campussphere.app.data.remote.dto.GoogleSignInRequest
 import com.campussphere.app.data.remote.dto.LoginRequest
 import com.campussphere.app.data.remote.dto.CollegeAdminInvitationAcceptance
 import com.campussphere.app.data.remote.dto.PasswordResetCodeRequest
@@ -22,6 +24,20 @@ class AuthRepository(private val authApi: AuthApi) {
     suspend fun login(request: LoginRequest): Result<String> = request {
         val token = authApi.login(request).requireBody().token
         token.takeIf { !it.isNullOrBlank() } ?: throw AuthFailure(AuthError.INVALID_RESPONSE)
+    }
+
+    /** Signs in with a Google ID token. A person without an account comes back as [GoogleResult.NewPerson]. */
+    suspend fun google(idToken: String): Result<GoogleResult> = request {
+        val answer = authApi.google(GoogleSignInRequest(idToken)).requireBody()
+        val email = answer.email?.takeIf { it.isNotBlank() } ?: throw AuthFailure(AuthError.INVALID_RESPONSE)
+        if (answer.token.isNullOrBlank()) GoogleResult.NewPerson(idToken, answer.fullName.orEmpty(), email)
+        else GoogleResult.SignedIn(answer.token)
+    }
+
+    /** Creates the account of a new Google person and returns the sign-in token. */
+    suspend fun googleRegister(request: GoogleRegisterRequest): Result<String> = request {
+        authApi.googleRegister(request).requireBody().token
+            .takeIf { !it.isNullOrBlank() } ?: throw AuthFailure(AuthError.INVALID_RESPONSE)
     }
 
     /** Swaps a valid sign-in token for a fresh one, so a remembered sign-in does not run out. */
@@ -108,6 +124,8 @@ class AuthRepository(private val authApi: AuthApi) {
                 "ACCOUNT_ALREADY_EXISTS" -> AuthError.ACCOUNT_ALREADY_EXISTS
                 "FACULTY_COLLEGE_UNAVAILABLE" -> AuthError.FACULTY_COLLEGE_UNAVAILABLE
                 "FACULTY_REQUEST_CONFLICT" -> AuthError.FACULTY_REQUEST_CONFLICT
+                "GOOGLE_SIGN_IN_UNAVAILABLE" -> AuthError.GOOGLE_SIGN_IN_UNAVAILABLE
+                "GOOGLE_EMAIL_NOT_SUPPORTED" -> AuthError.GOOGLE_EMAIL_NOT_SUPPORTED
                 "RESET_CODE_INVALID" -> AuthError.RESET_CODE_INVALID
                 "RESET_PASSWORD_INVALID" -> AuthError.RESET_PASSWORD_INVALID
                 else -> AuthError.REQUEST_FAILED
@@ -115,6 +133,11 @@ class AuthRepository(private val authApi: AuthApi) {
         }
         throw AuthFailure(error)
     }
+}
+
+sealed interface GoogleResult {
+    data class SignedIn(val token: String) : GoogleResult
+    data class NewPerson(val idToken: String, val name: String, val email: String) : GoogleResult
 }
 
 data class AuthorizedAccount(
@@ -149,6 +172,8 @@ enum class AuthError(val message: String) {
     // Same wording as the server sends for these codes.
     RESET_CODE_INVALID("That code is wrong or has expired. Ask for a new code."),
     RESET_PASSWORD_INVALID("Use 8 to 72 characters for your new password."),
+    GOOGLE_SIGN_IN_UNAVAILABLE("Google sign-in isn't available right now. Sign in with your email and password."),
+    GOOGLE_EMAIL_NOT_SUPPORTED("Use a Gmail or college Google account, or register with your email and a password."),
     NETWORK("Could not reach CampusSphere. Check your connection and try again."),
     INVALID_RESPONSE("CampusSphere returned an unexpected response."),
     REQUEST_FAILED("The request could not be completed. Try again."),
