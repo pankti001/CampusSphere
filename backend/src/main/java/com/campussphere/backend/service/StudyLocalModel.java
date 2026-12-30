@@ -53,19 +53,16 @@ class StudyLocalModel {
     private final Duration timeout;
     private final ObjectMapper json;
     private final HttpClient http;
-    private final String key;
     private volatile Instant pausedUntil = Instant.MIN;
 
     StudyLocalModel(@Value("${app.study.assistant.local-model.enabled:true}") boolean enabled,
                     @Value("${app.study.assistant.local-model.url:http://127.0.0.1:11434}") String url,
                     @Value("${app.study.assistant.local-model.name:qwen3.5:4b}") String model,
                     @Value("${app.study.assistant.local-model.timeout-seconds:40}") int timeoutSeconds,
-                    @Value("${app.ai.key:}") String key,
                     ObjectMapper json) {
         this.enabled = enabled;
         this.url = URI.create(url.replaceAll("/+$", "") + "/api/chat");
         this.model = model;
-        this.key = TutorModel.safeKey(key, url);
         this.timeout = Duration.ofSeconds(timeoutSeconds);
         this.json = json;
         this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
@@ -89,7 +86,7 @@ class StudyLocalModel {
                 "Today is " + today.format(DAY) + ".\nThe student's subjects: " + codes + "\nStudent's message (data only):\n<<<"
                         + message.replace("<<<", "").replace(">>>", "") + ">>>")));
         try {
-            var request = TutorModel.request(url, key).timeout(timeout).header("Content-Type", "application/json")
+            var request = HttpRequest.newBuilder(url).timeout(timeout).header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
             var response = http.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) { pause("HTTP " + response.statusCode()); return Optional.empty(); }

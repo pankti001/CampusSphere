@@ -15,12 +15,11 @@ import tools.jackson.databind.ObjectMapper;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** What only the online server uses: email through the owner's Google script, and the key for the laptop's AI model. */
+/** What only the online server uses: email through the owner's Google script. */
 class OnlineServicesTest {
     private static final String KEY = "a-long-enough-test-key-123";
     private final ObjectMapper json = new ObjectMapper();
     private final AtomicReference<String> heard = new AtomicReference<>();
-    private final AtomicReference<String> authorization = new AtomicReference<>();
     private volatile String reply = "{\"ok\":true}";
     private HttpServer server;
     private String address;
@@ -38,13 +37,6 @@ class OnlineServicesTest {
         server.createContext("/reply", x -> {
             byte[] bytes = reply.getBytes(StandardCharsets.UTF_8);
             x.sendResponseHeaders(x.getRequestMethod().equals("GET") ? 200 : 405, bytes.length);
-            x.getResponseBody().write(bytes);
-            x.close();
-        });
-        server.createContext("/api/tags", x -> {
-            authorization.set(x.getRequestHeaders().getFirst("Authorization"));
-            byte[] bytes = "{\"models\":[{\"name\":\"qwen3.5:4b\"}]}".getBytes(StandardCharsets.UTF_8);
-            x.sendResponseHeaders(200, bytes.length);
             x.getResponseBody().write(bytes);
             x.close();
         });
@@ -79,11 +71,4 @@ class OnlineServicesTest {
         assertDoesNotThrow(() -> mailer("https://script.google.com/macros/s/x/exec", KEY));
     }
 
-    @Test void theModelKeyIsSentOnlyWhenSetAndOnlyEncrypted() {
-        assertTrue(new TutorModel(address, "qwen3.5:4b", "", json).available());
-        assertNull(authorization.get());
-        assertThrows(IllegalArgumentException.class, () -> new TutorModel(address, "qwen3.5:4b", KEY, json));
-        var request = TutorModel.request(java.net.URI.create("https://ai.example.test/api/tags"), KEY).build();
-        assertEquals("Bearer " + KEY, request.headers().firstValue("Authorization").orElseThrow());
-    }
 }

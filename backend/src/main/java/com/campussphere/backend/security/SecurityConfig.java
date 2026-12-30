@@ -57,6 +57,8 @@ public class SecurityConfig {
                                 "/api/auth/password/reset").permitAll()
                         // Lets the online host see that the server is up. It says only "ok".
                         .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
+                        // The owner's laptop, which runs the AI model for the online server. Its own secret key is checked there.
+                        .requestMatchers(HttpMethod.POST, "/api/ai-link/next", "/api/ai-link/answers/*").permitAll()
                         // Spring's error page: without this an unexpected server error (500) reached the app as
                         // 401, which the app treats as an expired session and signs the user out.
                         .requestMatchers("/error").permitAll()

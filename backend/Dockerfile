@@ -10,6 +10,8 @@ RUN ./mvnw -q -B package -DskipTests && cp target/*.jar app.jar && java -Djarmod
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /app ./
+# The AI link needs this part of Java; stop here rather than put a server online without it.
+RUN java --list-modules | grep -q "^jdk.httpserver"
 # A practice start (no database, no network) remembers the loaded classes, so real starts are quicker on a small host.
 RUN DB_URL=jdbc:postgresql://127.0.0.1:1/none DB_USERNAME=none DB_PASSWORD=none JWT_SECRET=cHJhY3RpY2Utc3RhcnQtb25seS1ub3QtYS1yZWFsLXNlY3JldC0wMDAwMDAwMDAw \
     java -XX:ArchiveClassesAtExit=app.jsa -Xmx300m -XX:+UseSerialGC -Dspring.context.exit=onRefresh -Dspring.profiles.active=online \
