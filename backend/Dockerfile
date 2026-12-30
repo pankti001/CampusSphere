@@ -19,4 +19,5 @@ RUN DB_URL=jdbc:postgresql://127.0.0.1:1/none DB_USERNAME=none DB_PASSWORD=none 
 RUN useradd --system --no-create-home campussphere
 USER campussphere
 ENV SPRING_PROFILES_ACTIVE=online
-CMD ["java", "-XX:SharedArchiveFile=app.jsa", "-Xshare:auto", "-Xmx300m", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-jar", "app.jar"]
+# Indian time, as on the laptop; the host itself runs on UTC.
+CMD ["java", "-Duser.timezone=Asia/Kolkata", "-XX:SharedArchiveFile=app.jsa", "-Xshare:auto", "-Xmx300m", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-jar", "app.jar"]

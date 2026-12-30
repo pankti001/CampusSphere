@@ -1,0 +1,4 @@
+<resources>
+    <!-- The live app can be installed next to the laptop (debug) app, so the two have different names. -->
+    <string name="app_name">CampusSphere Live</string>
+</resources>
