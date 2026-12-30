@@ -49,15 +49,19 @@ android {
         }
         release {
             buildConfigField("String", "API_BASE_URL", "\"${releaseApiUrl.get()}\"")
+            // Off: shrinking only the libraries broke a Kotlin class and the app crashed when it opened.
             optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                enable = false
             }
         }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
+    }
+    lint {
+        // Only about FragmentActivity with an old Fragment library; every screen here is a ComponentActivity.
+        disable += "InvalidFragmentVersionForActivityResult"
     }
     buildFeatures {
         compose = true
