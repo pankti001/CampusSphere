@@ -2,8 +2,6 @@ package com.campussphere.backend.service;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
@@ -12,6 +10,7 @@ import java.util.*;
 import com.campussphere.backend.security.AccountAccessPolicy.Account;
 import com.campussphere.backend.security.AccountAccessPolicy.CollegeRole;
 import com.campussphere.backend.security.ApiError;
+import org.springframework.core.io.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -73,7 +72,7 @@ public class Announcements {
                                boolean canArchive, boolean canDelete) {}
     public record Stats(long audienceSize, long readCount) {}
     public record Overview(long drafts, long scheduled, long published, long expired, long archived) {}
-    public record FileDownload(Path path, String fileName, String mimeType, long sizeBytes) {}
+    public record FileDownload(Resource file, String fileName, String mimeType, long sizeBytes) {}
 
     private final JdbcTemplate db;
     private final MaterialFiles files;
@@ -380,9 +379,8 @@ public class Announcements {
         if (visible.attachmentName() == null) throw ApiError.ANNOUNCEMENT_NOT_FOUND.exception();
         var row = db.queryForMap("SELECT attachment_key, attachment_mime FROM public.announcements WHERE college_id = ? AND id = ?",
                 actor.requireCollege(role, null), id);
-        Path path = files.path((UUID) row.get("attachment_key"));
-        if (!Files.isRegularFile(path)) throw ApiError.ANNOUNCEMENT_NOT_FOUND.exception();
-        return new FileDownload(path, visible.attachmentName(), (String) row.get("attachment_mime"), visible.attachmentSize());
+        Resource stored = files.open((UUID) row.get("attachment_key")).orElseThrow(ApiError.ANNOUNCEMENT_NOT_FOUND::exception);
+        return new FileDownload(stored, visible.attachmentName(), (String) row.get("attachment_mime"), visible.attachmentSize());
     }
 
     // ---------- statistics (College Admin) ----------

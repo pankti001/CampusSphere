@@ -104,7 +104,7 @@ class StudyMaterialHttpTest {
     @Test void downloadsAreAttachmentsThatCannotBeSniffedOrCached(@TempDir Path dir) throws Exception {
         Path stored = Files.write(dir.resolve("stored"), "%PDF-1.4\n%%EOF".getBytes());
         when(materials.download(any(), eq(CollegeRole.STUDENT), eq(4L)))
-                .thenReturn(new FileDownload(stored, "Unit 1 notes.pdf", "application/pdf", Files.size(stored)));
+                .thenReturn(new FileDownload(new org.springframework.core.io.FileSystemResource(stored), "Unit 1 notes.pdf", "application/pdf", Files.size(stored)));
         http.perform(get("/api/student/materials/4/file").with(as(account("STUDENT"))))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", "application/pdf"))

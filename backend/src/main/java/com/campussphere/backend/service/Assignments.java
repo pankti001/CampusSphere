@@ -4,8 +4,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -22,6 +20,7 @@ import com.campussphere.backend.service.StudyMaterials.FileDownload;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -513,9 +512,8 @@ public class Assignments {
                 """, (r, i) -> new Object[]{r.getObject(1, UUID.class), r.getString(2)},
                 actor.requireCollege(role, null), id).stream().findFirst()
                 .orElseThrow(ApiError.ASSIGNMENT_NOT_FOUND::exception);
-        Path path = files.path((UUID) row[0]);
-        if (!Files.isRegularFile(path)) throw ApiError.ASSIGNMENT_NOT_FOUND.exception();
-        return new FileDownload(path, assignment.attachmentName(), (String) row[1], assignment.attachmentSize());
+        Resource stored = files.open((UUID) row[0]).orElseThrow(ApiError.ASSIGNMENT_NOT_FOUND::exception);
+        return new FileDownload(stored, assignment.attachmentName(), (String) row[1], assignment.attachmentSize());
     }
 
     /**

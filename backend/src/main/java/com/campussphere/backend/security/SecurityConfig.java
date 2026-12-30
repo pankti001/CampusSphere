@@ -55,6 +55,8 @@ public class SecurityConfig {
                                 "/api/auth/google", "/api/auth/google/register",
                                 "/api/auth/college-admin-invitations/accept", "/api/auth/password/forgot",
                                 "/api/auth/password/reset").permitAll()
+                        // Lets the online host see that the server is up. It says only "ok".
+                        .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
                         // Spring's error page: without this an unexpected server error (500) reached the app as
                         // 401, which the app treats as an expired session and signs the user out.
                         .requestMatchers("/error").permitAll()

@@ -1,0 +1,24 @@
+# The free online server on Render. Values marked sync: false are typed into Render by the owner and are never in this file.
+services:
+  - type: web
+    name: campussphere
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: DB_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GOOGLE_CLIENT_ID
+        value: 640635079388-3fbveu30422slljh08470sonktopaphn.apps.googleusercontent.com

@@ -11,7 +11,6 @@ import com.campussphere.backend.security.ApiError;
 import com.campussphere.backend.service.AcademicResources;
 import com.campussphere.backend.service.AcademicResources.*;
 import com.campussphere.backend.service.StudyMaterials.FileDownload;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -205,6 +204,6 @@ public class AcademicResourceController {
                         .filename(download.fileName(), StandardCharsets.UTF_8).build().toString())
                 .contentType(MediaType.APPLICATION_PDF)
                 .contentLength(download.sizeBytes())
-                .body(new FileSystemResource(download.path()));
+                .body(download.file());
     }
 }

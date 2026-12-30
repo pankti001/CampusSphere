@@ -196,7 +196,7 @@ class AcademicResourcesTest {
 
         var download = resources.download(account(STUDENT, A, "STUDENT"), CollegeRole.STUDENT, Kind.PAPER, ID);
         assertEquals("application/pdf", download.mimeType());
-        assertEquals(storage.resolve(key.toString()), download.path());
+        assertEquals(storage.resolve(key.toString()), download.file().getFile().toPath());
         assertEquals(A, n(db.calls("SELECT storage_key").getFirst().args().getFirst()));
     }
 

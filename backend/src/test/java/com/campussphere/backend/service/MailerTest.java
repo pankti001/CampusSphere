@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** The JDK-only mailer: a safe message, the development outbox, and the SMTP conversation (against a fake local server). */
 class MailerTest {
     private static Mailer mailer(String host, int port, String security, String user, String outbox) {
-        return new Mailer(host, port, security, user, user.isEmpty() ? "" : "app-pass", "", outbox);
+        return new Mailer(host, port, security, user, user.isEmpty() ? "" : "app-pass", "", outbox, "", "");
     }
 
     @Test void theMessageIsPlainTextUtf8WithTheBodyEncoded() {

@@ -2,8 +2,6 @@ package com.campussphere.backend.service;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -16,6 +14,7 @@ import com.campussphere.backend.security.ApiError;
 import com.campussphere.backend.service.StudyMaterials.FileDownload;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.core.io.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -283,9 +282,8 @@ public class AcademicResources {
         Entry found = find(actor, role, kind, id, false);
         UUID key = db.queryForObject("SELECT storage_key FROM public." + kind.table + " WHERE college_id = ? AND id = ?",
                 UUID.class, college(actor, role), id);
-        Path path = files.path(key);
-        if (!Files.isRegularFile(path)) throw ApiError.RESOURCE_NOT_FOUND.exception();
-        return new FileDownload(path, found.fileName(), "application/pdf", found.sizeBytes());
+        Resource stored = files.open(key).orElseThrow(ApiError.RESOURCE_NOT_FOUND::exception);
+        return new FileDownload(stored, found.fileName(), "application/pdf", found.sizeBytes());
     }
 
     // ---- Faculty ----

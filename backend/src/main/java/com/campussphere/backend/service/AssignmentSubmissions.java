@@ -2,8 +2,6 @@ package com.campussphere.backend.service;
 
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
@@ -16,6 +14,7 @@ import com.campussphere.backend.service.Assignments.State;
 import com.campussphere.backend.service.StudyMaterials.FileDownload;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.core.io.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -303,9 +302,8 @@ public class AssignmentSubmissions {
                 role == CollegeRole.STUDENT ? new Object[]{college, assignmentId, submissionId, actor.id()}
                         : new Object[]{college, assignmentId, submissionId})
                 .stream().findFirst().orElseThrow(ApiError.SUBMISSION_NOT_FOUND::exception);
-        Path path = files.path((UUID) row[0]);
-        if (!Files.isRegularFile(path)) throw ApiError.SUBMISSION_NOT_FOUND.exception();
-        return new FileDownload(path, (String) row[1], (String) row[2], (Long) row[3]);
+        Resource stored = files.open((UUID) row[0]).orElseThrow(ApiError.SUBMISSION_NOT_FOUND::exception);
+        return new FileDownload(stored, (String) row[1], (String) row[2], (Long) row[3]);
     }
 
     // ---- Helpers ----

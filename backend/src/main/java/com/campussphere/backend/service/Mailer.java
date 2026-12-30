@@ -3,13 +3,19 @@ package com.campussphere.backend.service;
 import java.io.*;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Base64;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
@@ -18,9 +24,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
 
 /**
- * Sends plain-text emails with only the JDK (no mail library). Three ways, chosen by settings:
+ * Sends plain-text emails with only the JDK (no mail library). Four ways, chosen by settings:
+ * - Script (app.mail.script-url set): to the owner's own Google Apps Script, which sends it from their Gmail. Used by the
+ *   online server, because free hosts block the mail ports. The script only accepts requests with its secret key.
  * - SMTP (app.mail.host set): to a real mail server, for example smtp.gmail.com with an app password. The connection is
  *   encrypted (TLS on port 465, or STARTTLS on 587) and the server's certificate and name are checked.
  * - Outbox (app.mail.outbox-dir set, no host): for development only, each email is saved as a .eml file in that folder.
@@ -38,11 +47,15 @@ public class Mailer {
     private final String password;
     private final String from;
     private final String outbox;
+    private final URI script;
+    private final String scriptKey;
+    private final ObjectMapper json = new ObjectMapper();
 
     Mailer(@Value("${app.mail.host:}") String host, @Value("${app.mail.port:465}") int port,
            @Value("${app.mail.security:ssl}") String security, @Value("${app.mail.username:}") String username,
            @Value("${app.mail.password:}") String password, @Value("${app.mail.from:}") String from,
-           @Value("${app.mail.outbox-dir:}") String outbox) {
+           @Value("${app.mail.outbox-dir:}") String outbox,
+           @Value("${app.mail.script-url:}") String scriptUrl, @Value("${app.mail.script-key:}") String scriptKey) {
         this.host = host.strip();
         this.port = port;
         this.security = security.strip().toLowerCase(Locale.ROOT);
@@ -50,6 +63,12 @@ public class Mailer {
         this.password = password;
         this.from = from.isBlank() ? username.strip() : from.strip();
         this.outbox = outbox.strip();
+        this.script = scriptUrl.isBlank() ? null : URI.create(scriptUrl.strip());
+        this.scriptKey = scriptKey.strip();
+        if (script != null && !scriptUrl.strip().startsWith("https://script.google.com/") && !"127.0.0.1".equals(script.getHost()))
+            throw new IllegalArgumentException("app.mail.script-url must start with https://script.google.com/");
+        if (script != null && this.scriptKey.length() < 20)
+            throw new IllegalArgumentException("app.mail.script-key must have at least 20 characters");
         if (!this.security.equals("ssl") && !this.security.equals("starttls") && !this.security.equals("none"))
             throw new IllegalArgumentException("app.mail.security must be ssl, starttls or none");
         if (this.security.equals("none") && !this.host.isEmpty() && !this.host.equals("127.0.0.1") && !this.host.equals("localhost"))
@@ -57,14 +76,32 @@ public class Mailer {
     }
 
     /** Whether emails go anywhere (a mail server or the development outbox). */
-    public boolean configured() { return !host.isEmpty() || !outbox.isEmpty(); }
+    public boolean configured() { return script != null || !host.isEmpty() || !outbox.isEmpty(); }
 
     public void send(String to, String subject, String body) throws IOException {
         if (to == null || !to.matches("[^\\s<>\"\\r\\n]+@[^\\s<>\"\\r\\n]+") || subject.contains("\r") || subject.contains("\n"))
             throw new IllegalArgumentException("Unsafe address or subject");
-        if (!host.isEmpty()) smtp(to, subject, body);
+        if (script != null) throughScript(to, subject, body);
+        else if (!host.isEmpty()) smtp(to, subject, body);
         else if (!outbox.isEmpty()) saveToOutbox(to, subject, body);
         else log.info("Email not set up (app.mail.host or app.mail.outbox-dir); a message to one account was not sent");
+    }
+
+    private void throughScript(String to, String subject, String body) throws IOException {
+        // Google answers with a redirect to a one-time address that holds the script's reply.
+        try (var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL).build()) {
+            var request = HttpRequest.newBuilder(script).timeout(Duration.ofSeconds(40)).header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(
+                            Map.of("key", scriptKey, "to", to, "subject", subject, "body", body)))).build();
+            var reply = http.send(request, HttpResponse.BodyHandlers.ofString());
+            boolean sent = false;
+            try { sent = reply.statusCode() == 200 && json.readTree(reply.body()).path("ok").asBoolean(false); }
+            catch (RuntimeException notJson) { /* an error page instead of the script's reply */ }
+            if (!sent) throw new IOException("Mail script did not send it (HTTP " + reply.statusCode() + ")");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while sending");
+        }
     }
 
     static String message(String from, String to, String subject, String body) {

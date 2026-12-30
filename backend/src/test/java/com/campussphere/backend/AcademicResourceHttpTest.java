@@ -110,7 +110,7 @@ class AcademicResourceHttpTest {
     @Test void downloadsAreUncachedAttachmentsThatCannotBeSniffed(@TempDir Path dir) throws Exception {
         Path stored = Files.write(dir.resolve("stored"), "%PDF-1.4\n%%EOF".getBytes());
         when(resources.download(any(), eq(CollegeRole.STUDENT), eq(Kind.PAPER), eq(4L)))
-                .thenReturn(new FileDownload(stored, "DS Final 2025.pdf", "application/pdf", Files.size(stored)));
+                .thenReturn(new FileDownload(new org.springframework.core.io.FileSystemResource(stored), "DS Final 2025.pdf", "application/pdf", Files.size(stored)));
         http.perform(get("/api/student/resources/papers/4/file").with(as(account("STUDENT"))))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", "application/pdf"))

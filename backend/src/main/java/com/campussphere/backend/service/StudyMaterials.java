@@ -2,8 +2,6 @@ package com.campussphere.backend.service;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
@@ -13,6 +11,7 @@ import com.campussphere.backend.security.AccountAccessPolicy.Account;
 import com.campussphere.backend.security.AccountAccessPolicy.CollegeRole;
 import com.campussphere.backend.security.ApiError;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.core.io.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,7 +59,7 @@ public class StudyMaterials {
                            String moderationNote, OffsetDateTime uploadedAt, OffsetDateTime updatedAt,
                            boolean canEdit, boolean canModerate) {}
     public record Event(String action, String actor, String note, OffsetDateTime time) {}
-    public record FileDownload(Path path, String fileName, String mimeType, long sizeBytes) {}
+    public record FileDownload(Resource file, String fileName, String mimeType, long sizeBytes) {}
 
     private final JdbcTemplate db;
     private final MaterialFiles files;
@@ -155,9 +154,8 @@ public class StudyMaterials {
         if (material.status().equals("DELETED")) throw ApiError.MATERIAL_NOT_FOUND.exception();
         UUID key = db.queryForObject("SELECT storage_key FROM public.study_materials WHERE college_id = ? AND id = ?",
                 UUID.class, actor.requireCollege(role, null), id);
-        Path path = files.path(key);
-        if (!Files.isRegularFile(path)) throw ApiError.MATERIAL_NOT_FOUND.exception();
-        return new FileDownload(path, material.fileName(), material.mimeType(), material.sizeBytes());
+        Resource stored = files.open(key).orElseThrow(ApiError.MATERIAL_NOT_FOUND::exception);
+        return new FileDownload(stored, material.fileName(), material.mimeType(), material.sizeBytes());
     }
 
     @Transactional(rollbackFor = IOException.class)

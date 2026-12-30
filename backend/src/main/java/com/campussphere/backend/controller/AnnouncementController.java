@@ -9,7 +9,6 @@ import com.campussphere.backend.security.AccountAccessPolicy.CollegeRole;
 import com.campussphere.backend.security.ApiError;
 import com.campussphere.backend.service.Announcements;
 import com.campussphere.backend.service.Announcements.*;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -136,6 +135,6 @@ public class AnnouncementController {
                         .filename(file.fileName(), StandardCharsets.UTF_8).build().toString())
                 .contentType(MediaType.parseMediaType(file.mimeType()))
                 .contentLength(file.sizeBytes())
-                .body(new FileSystemResource(file.path()));
+                .body(file.file());
     }
 }

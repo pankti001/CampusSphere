@@ -9,7 +9,6 @@ import com.campussphere.backend.security.AccountAccessPolicy.Account;
 import com.campussphere.backend.service.StudentChats;
 import com.campussphere.backend.service.StudentChats.*;
 import com.campussphere.backend.service.StudyMaterials.FileDownload;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -175,7 +174,7 @@ public class ChatController {
                         .filename(download.fileName(), StandardCharsets.UTF_8).build().toString())
                 .contentType(MediaType.parseMediaType(download.mimeType()))
                 .contentLength(download.sizeBytes())
-                .body(new FileSystemResource(download.path()));
+                .body(download.file());
     }
 
     @PostMapping(path = CHATS + MESSAGE + "/report", consumes = MediaType.APPLICATION_JSON_VALUE)

@@ -14,7 +14,6 @@ import com.campussphere.backend.service.AssignmentSubmissions.*;
 import com.campussphere.backend.service.Assignments;
 import com.campussphere.backend.service.Assignments.*;
 import com.campussphere.backend.service.StudyMaterials.FileDownload;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.*;
@@ -256,6 +255,6 @@ public class AssignmentController {
                         .filename(download.fileName(), StandardCharsets.UTF_8).build().toString())
                 .contentType(MediaType.parseMediaType(download.mimeType()))
                 .contentLength(download.sizeBytes())
-                .body(new FileSystemResource(download.path()));
+                .body(download.file());
     }
 }

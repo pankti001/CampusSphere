@@ -1,8 +1,6 @@
 package com.campussphere.backend.service;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
@@ -13,6 +11,7 @@ import com.campussphere.backend.security.AccountAccessPolicy.CollegeRole;
 import com.campussphere.backend.security.ApiError;
 import com.campussphere.backend.service.StudyMaterials.FileDownload;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
+import org.springframework.core.io.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -705,9 +704,8 @@ public class StudentChats {
         if (visible.deleted() || visible.attachmentName() == null) throw ApiError.CHAT_NOT_FOUND.exception();
         var row = db.query("SELECT attachment_key, attachment_mime FROM public.chat_messages WHERE college_id = ? AND id = ?",
                 (r, i) -> new Object[]{r.getObject(1, UUID.class), r.getString(2)}, access.college(), messageId).get(0);
-        Path path = files.path((UUID) row[0]);
-        if (!Files.isRegularFile(path)) throw ApiError.CHAT_NOT_FOUND.exception();
-        return new FileDownload(path, visible.attachmentName(), (String) row[1], visible.attachmentSize());
+        Resource stored = files.open((UUID) row[0]).orElseThrow(ApiError.CHAT_NOT_FOUND::exception);
+        return new FileDownload(stored, visible.attachmentName(), (String) row[1], visible.attachmentSize());
     }
 
     /** Reports a message: it is hidden for the reporter from then on, and its sender can be blocked at once. */

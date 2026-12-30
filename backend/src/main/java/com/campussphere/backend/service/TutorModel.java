@@ -20,6 +20,8 @@ import tools.jackson.databind.ObjectMapper;
  * The AI Personal Tutor's model: a free AI model running on this computer through Ollama (no account, no key, nothing
  * sent to the internet). It writes an answer piece by piece, so the app can show it as it's written. Each piece goes
  * to [onPiece]; when that returns false (the student stopped the answer or left), reading stops at once.
+ * The online server reaches the laptop's model through an encrypted tunnel (app.tutor.model.url) that only opens with
+ * a secret key (app.ai.key). When the laptop is off, the tutor says it isn't available.
  */
 @Component
 public class TutorModel {
@@ -37,21 +39,36 @@ public class TutorModel {
     private final String model;
     private final ObjectMapper json;
     private final HttpClient http;
+    private final String key;
 
     TutorModel(@Value("${app.tutor.model.url:http://127.0.0.1:11434}") String url,
-               @Value("${app.tutor.model.name:qwen3.5:4b}") String model, ObjectMapper json) {
+               @Value("${app.tutor.model.name:qwen3.5:4b}") String model, @Value("${app.ai.key:}") String key,
+               ObjectMapper json) {
         String base = url.replaceAll("/+$", "");
         this.url = URI.create(base + "/api/chat");
         this.tags = URI.create(base + "/api/tags");
         this.model = model;
+        this.key = safeKey(key, base);
         this.json = json;
         this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
+    }
+
+    /** The key for a model on another computer; never sent over an unencrypted connection. */
+    static String safeKey(String key, String url) {
+        if (!key.isBlank() && !url.startsWith("https://"))
+            throw new IllegalArgumentException("app.ai.key needs an https:// model address");
+        return key.strip();
+    }
+
+    static HttpRequest.Builder request(URI uri, String key) {
+        var request = HttpRequest.newBuilder(uri);
+        return key.isEmpty() ? request : request.header("Authorization", "Bearer " + key);
     }
 
     /** Whether the model answers at all (a quick check, no answer is written). */
     public boolean available() {
         try {
-            var r = http.send(HttpRequest.newBuilder(tags).timeout(Duration.ofSeconds(3)).GET().build(),
+            var r = http.send(request(tags, key).timeout(Duration.ofSeconds(3)).GET().build(),
                     HttpResponse.BodyHandlers.ofString());
             return r.statusCode() == 200 && r.body().contains(model.split(":")[0]);
         } catch (InterruptedException e) {
@@ -73,7 +90,7 @@ public class TutorModel {
         var text = new StringBuilder();
         HttpResponse<InputStream> response;
         try {
-            var request = HttpRequest.newBuilder(url).timeout(Duration.ofMinutes(4)).header("Content-Type", "application/json")
+            var request = request(url, key).timeout(Duration.ofMinutes(4)).header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
             response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
         } catch (InterruptedException e) {

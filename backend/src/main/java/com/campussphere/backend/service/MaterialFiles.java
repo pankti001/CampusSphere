@@ -14,14 +14,19 @@ import java.util.zip.ZipFile;
 
 import com.campussphere.backend.security.ApiError;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
  * Validates uploaded study material files and keeps them in private storage outside the web root.
  * Files are named only by a random UUID; client file names never reach the file system.
+ * This is the folder storage (the default). {@link DatabaseFiles} replaces it when app.files.storage=database.
  */
 @Component
+@ConditionalOnProperty(name = "app.files.storage", havingValue = "folder", matchIfMissing = true)
 public class MaterialFiles {
     static final int LIMIT = 10 * 1024 * 1024;
     private static final int MAX_NAME = 200;
@@ -216,6 +221,12 @@ public class MaterialFiles {
         } finally {
             Files.deleteIfExists(temp);
         }
+    }
+
+    /** The stored file, or empty when it is missing. */
+    Optional<Resource> open(UUID key) {
+        Path file = path(key);
+        return Files.isRegularFile(file) ? Optional.of(new FileSystemResource(file)) : Optional.empty();
     }
 
     void delete(UUID key) throws IOException {

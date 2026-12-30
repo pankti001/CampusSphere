@@ -116,7 +116,7 @@ class AssignmentHttpTest {
     @Test void downloadsArePrivateAttachments(@TempDir Path dir) throws Exception {
         Path stored = Files.writeString(dir.resolve("random-key"), "%PDF-1.4\n%%EOF");
         when(submissions.file(any(), eq(CollegeRole.STUDENT), eq(5L), eq(8L)))
-                .thenReturn(new FileDownload(stored, "essay.pdf", "application/pdf", Files.size(stored)));
+                .thenReturn(new FileDownload(new org.springframework.core.io.FileSystemResource(stored), "essay.pdf", "application/pdf", Files.size(stored)));
         http.perform(get("/api/student/homework/5/submissions/8/file").with(as(account("STUDENT"))))
                 .andExpect(status().isOk())
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
