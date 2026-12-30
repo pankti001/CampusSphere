@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import com.campussphere.app.ui.brand.CampusIcons
 import com.campussphere.app.ui.brand.CampusLogo
 import com.campussphere.app.ui.brand.CampusWordmark
+import com.campussphere.app.ui.brand.CreatorMark
 import com.campussphere.app.ui.brand.PrimaryButton
 import com.campussphere.app.ui.theme.Brand
 
@@ -59,7 +60,7 @@ fun LoginScreen(
 
         Spacer(modifier = Modifier.height(28.dp))
 
-        CampusLogo(size = 112.dp, animate = true)
+        CreatorMark { CampusLogo(size = 112.dp, animate = true) }
         CampusWordmark(fontSize = 26.sp)
 
         Spacer(modifier = Modifier.height(20.dp))

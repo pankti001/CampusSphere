@@ -18,6 +18,9 @@
         android:usesCleartextTraffic="false"
         android:theme="@style/Theme.CampusSphere">
 
+        <!-- Who made the app; never shown on screen. -->
+        <meta-data android:name="com.campussphere.creator" android:value="Pankti Prajapati" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
